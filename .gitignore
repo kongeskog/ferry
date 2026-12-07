@@ -1,0 +1,20 @@
+# Rust (companion/)
+companion/target/
+*.part
+
+# Android / Gradle (app/)
+.gradle/
+.kotlin/
+app/build/
+app/app/build/
+build/
+dist/
+local.properties
+
+# Signing keys and secrets: never commit these
+*.keystore
+*.jks
+keystore.properties
+
+# OS
+.DS_Store

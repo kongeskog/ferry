@@ -1,0 +1,37 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/app", "tools/make-icon"]
+exclude = ["vendor"]
+
+# GPUI's Windows backend, patched so it can be cross-compiled from Linux.
+# See vendor/README.md.
+[patch.crates-io]
+gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+anyhow = "1"
+log = "0.4"
+
+# Debug builds leave GPUI's layout and text code unoptimised, which makes the
+# window feel sluggish. Optimise the framework crates while our own code stays
+# quick to compile.
+[profile.dev.package]
+gpui-pre = { opt-level = 3 }
+gpui-pre-platform = { opt-level = 3 }
+gpui-pre-windows = { opt-level = 3 }
+gpui-component = { opt-level = 3 }
+gpui-base = { opt-level = 3 }
+gpui-kit = { opt-level = 3 }
+gpui-kit-assets = { opt-level = 3 }
+rustybuzz = { opt-level = 3 }
+taffy = { opt-level = 3 }
+ttf-parser = { opt-level = 3 }
+image = { opt-level = 3 }
+resvg = { opt-level = 3 }
+
+[profile.release]
+strip = "debuginfo"

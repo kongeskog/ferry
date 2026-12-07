@@ -1,0 +1,22 @@
+[package]
+name = "ferry"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+ferry-core = { path = "../core" }
+gpui-kit = "0.9.1"
+anyhow.workspace = true
+log.workspace = true
+async-channel = "2"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+
+# Not used directly. The icon crate embeds its SVGs with rust-embed, which in
+# debug builds reads them from the build machine's disk instead. That path
+# does not exist on Windows when cross-compiling, so ask for real embedding
+# in every profile (Cargo merges this feature into the shared dependency).
+rust-embed = { version = "8.7", features = ["debug-embed"] }
+
+[build-dependencies]
+embed-resource = "3"

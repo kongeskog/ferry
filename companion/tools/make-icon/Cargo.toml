@@ -1,0 +1,10 @@
+[package]
+name = "make-icon"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "ico"] }
+resvg = "0.45"
