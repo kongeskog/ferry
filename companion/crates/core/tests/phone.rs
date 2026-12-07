@@ -152,7 +152,7 @@ impl World {
                         path.strip_prefix(&top)
                             .unwrap()
                             .to_string_lossy()
-                            .into_owned(),
+                            .replace('\\', "/"),
                     );
                 }
             }
