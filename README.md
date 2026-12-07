@@ -13,7 +13,9 @@ Audio ecosystem for the **Mudita Kompakt**: a Windows desktop companion that fet
 
 Download the latest release assets from the [Releases](https://github.com/kongeskog/ferry/releases) page:
 
-- **Windows companion:** Run `Ferry-<version>-windows-x86_64.exe` (no installer required).
+- **Windows:** Run `Ferry-<version>-windows-x86_64.exe` (no installer required).
+- **macOS (Apple Silicon):** Open `Ferry-<version>-macos-arm64.dmg` and drag **Ferry** to Applications. Install `ffmpeg` via Homebrew (`brew install ffmpeg`) if you convert video/YouTube/Spotify tracks.
+- **Linux (`x86_64`):** Extract `Ferry-<version>-linux-x86_64.tar.gz` and run `./ferry` (install `ffmpeg` from your package manager for audio conversion).
 - **Mudita Kompakt app:** Sideload the APK over adb:
   ```sh
   adb install -r Ferry-<version>.apk

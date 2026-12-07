@@ -31,13 +31,13 @@ actions!(
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("ctrl-n", AddLink, Some("Ferry")),
-        KeyBinding::new("ctrl-r", RefreshAll, Some("Ferry")),
+        KeyBinding::new("secondary-n", AddLink, Some("Ferry")),
+        KeyBinding::new("secondary-r", RefreshAll, Some("Ferry")),
         KeyBinding::new("f5", RefreshAll, Some("Ferry")),
-        KeyBinding::new("ctrl-1", ShowLatest, Some("Ferry")),
-        KeyBinding::new("ctrl-2", ShowPhone, Some("Ferry")),
-        KeyBinding::new("ctrl-,", ShowSettings, Some("Ferry")),
-        KeyBinding::new("ctrl-enter", SendToPhone, Some("Ferry")),
+        KeyBinding::new("secondary-1", ShowLatest, Some("Ferry")),
+        KeyBinding::new("secondary-2", ShowPhone, Some("Ferry")),
+        KeyBinding::new("secondary-,", ShowSettings, Some("Ferry")),
+        KeyBinding::new("secondary-enter", SendToPhone, Some("Ferry")),
     ]);
 }
 

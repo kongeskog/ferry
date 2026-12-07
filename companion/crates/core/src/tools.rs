@@ -50,7 +50,14 @@ mod platform {
     pub const YTDLP_URL: &str =
         "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos";
     pub const FFMPEG_ZIP_URL: Option<&str> = None;
-    pub const DENO_ZIP_URL: Option<&str> = None;
+    #[cfg(target_arch = "aarch64")]
+    pub const DENO_ZIP_URL: Option<&str> = Some(
+        "https://github.com/denoland/deno/releases/latest/download/deno-aarch64-apple-darwin.zip",
+    );
+    #[cfg(not(target_arch = "aarch64"))]
+    pub const DENO_ZIP_URL: Option<&str> = Some(
+        "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-apple-darwin.zip",
+    );
     pub const ADB_ZIP_URL: &str =
         "https://dl.google.com/android/repository/platform-tools-latest-darwin.zip";
     pub const ADB_FILES: [&str; 1] = ["adb"];

@@ -88,7 +88,7 @@ impl Ferry {
         let appearance = segmented(cx).children(
             [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark].map(|choice| {
                 let name = match choice {
-                    ThemeChoice::System => "Match Windows",
+                    ThemeChoice::System => "System",
                     ThemeChoice::Light => "Light",
                     ThemeChoice::Dark => "Dark",
                 };
