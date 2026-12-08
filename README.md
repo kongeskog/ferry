@@ -7,7 +7,24 @@ Audio ecosystem for the **Mudita Kompakt**: a Windows desktop companion that fet
 | Directory | What it is | Guide |
 |---|---|---|
 | [`companion/`](companion/) | **Ferry Companion** — Windows desktop app (Rust + GPUI Kit) that follows podcasts, YouTube channels, and playlists, converts audio to tagged MP3, and syncs it to the Kompakt over USB or Wi-Fi adb. | [companion/README.md](companion/README.md) |
-| [`app/`](app/) | **Ferry App** (`com.kongeskog.music`) — Standalone e-ink music and podcast player for the Mudita Kompakt (Kotlin + Jetpack Compose + Mudita Mindful Design). Reads/writes `.m3u8` playlists and syncs playback state with Ferry Companion. | [app/README.md](app/README.md) |
+| [`app/`](app/) | **Ferry App** (`com.kongeskog.ferry`) — Standalone e-ink music and podcast player for the Mudita Kompakt (Kotlin + Jetpack Compose + Mudita Mindful Design). Reads/writes `.m3u8` playlists and syncs playback state with Ferry Companion. | [app/README.md](app/README.md) |
+
+## Screenshots
+
+### Desktop Companion
+
+| | |
+|---|---|
+| ![Latest episodes](docs/screenshots/desktop-latest.png) | ![Subscription feed](docs/screenshots/desktop-feed.png) |
+| ![On Kompakt](docs/screenshots/desktop-phone.png) | ![Playlist](docs/screenshots/desktop-playlist.png) |
+| ![Add dialog](docs/screenshots/desktop-add.png) | ![Settings](docs/screenshots/desktop-settings.png) |
+
+### Mudita Kompakt App
+
+| | | |
+|---|---|---|
+| ![Podcasts](docs/screenshots/mobile-podcasts.png) | ![Shows](docs/screenshots/mobile-shows.png) | ![Music](docs/screenshots/mobile-music.png) |
+| ![Now Playing](docs/screenshots/mobile-player.png) | ![Playlists](docs/screenshots/mobile-playlists.png) | ![Playlist tracks](docs/screenshots/mobile-playlist.png) |
 
 ## Installing from Releases
 
@@ -20,7 +37,7 @@ Download the latest release assets from the [Releases](https://github.com/konges
   ```sh
   adb install -r Ferry-<version>.apk
   # Optional: grant All Files access for on-device .m3u8 editing and audio file deletion:
-  adb shell appops set com.kongeskog.music MANAGE_EXTERNAL_STORAGE allow
+  adb shell appops set com.kongeskog.ferry MANAGE_EXTERNAL_STORAGE allow
   ```
 
 ## Building from source
