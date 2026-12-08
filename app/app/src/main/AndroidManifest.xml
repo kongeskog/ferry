@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
-        android:label="Music"
+        android:label="Ferry"
         android:icon="@drawable/ic_music"
         android:theme="@style/EinkTheme"
         android:requestLegacyExternalStorage="true"

@@ -177,7 +177,7 @@ fun MusicApp(
 ) {
     if (!hasPermission) {
         Column(Modifier.fillMaxSize().background(Color.White)) {
-            AppBar("Music")
+            AppBar("Ferry")
             EmptyNote(
                 "Allow storage access to play your music, podcasts, and playlists.",
                 action = "Allow access",

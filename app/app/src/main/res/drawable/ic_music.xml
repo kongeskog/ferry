@@ -1,13 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Music's icon: a light outline beamed eighth note, in a rounded square like Mudita's own app icons. -->
+<!-- Ferry's icon: the Lucide sailboat outline (matching the desktop companion), in a rounded square like Mudita's own app icons. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <path android:fillColor="#FFFFFF" android:pathData="M25.67,0H82.33A25.67,25.67 0 0 1 108,25.67V82.33A25.67,25.67 0 0 1 82.33,108H25.67A25.67,25.67 0 0 1 0,82.33V25.67A25.67,25.67 0 0 1 25.67,0Z" />
     <path android:fillColor="#000000" android:fillType="evenOdd" android:pathData="M25.67,0H82.33A25.67,25.67 0 0 1 108,25.67V82.33A25.67,25.67 0 0 1 82.33,108H25.67A25.67,25.67 0 0 1 0,82.33V25.67A25.67,25.67 0 0 1 25.67,0ZM25.67,3.33A22.33,22.33 0 0 0 3.33,25.67V82.33A22.33,22.33 0 0 0 25.67,104.67H82.33A22.33,22.33 0 0 0 104.67,82.33V25.67A22.33,22.33 0 0 0 82.33,3.33Z" />
-    <path android:strokeColor="#000000" android:strokeWidth="3.6" android:strokeLineCap="round"
-        android:strokeLineJoin="round" android:fillColor="#00000000"
-        android:pathData="M43,72V35L74,29V66" />
-    <path android:strokeColor="#000000" android:strokeWidth="3.6" android:fillColor="#00000000"
-        android:pathData="M36,66A7,6 0 1 0 36,78A7,6 0 1 0 36,66ZM67,60A7,6 0 1 0 67,72A7,6 0 1 0 67,60Z" />
+    <!-- Lucide "sailboat" (ISC license), scaled to match the desktop icon's proportions; stroke is ~3.56 after scaling, matching the 3.33 border. -->
+    <group android:translateX="19.8" android:translateY="18.4" android:scaleX="2.85" android:scaleY="2.85">
+        <path android:strokeColor="#000000" android:strokeWidth="1.25"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:fillColor="#00000000"
+            android:pathData="M10,2v15" />
+        <path android:strokeColor="#000000" android:strokeWidth="1.25"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:fillColor="#00000000"
+            android:pathData="M7,22a4,4 0 0,1 -4,-4a1,1 0 0,1 1,-1h16a1,1 0 0,1 1,1a4,4 0 0,1 -4,4z" />
+        <path android:strokeColor="#000000" android:strokeWidth="1.25"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:fillColor="#00000000"
+            android:pathData="M9.159,2.46a1,1 0 0,1 1.521,-0.193l9.977,8.98A1,1 0 0,1 20,13H4a1,1 0 0,1 -0.824,-1.567z" />
+    </group>
 </vector>

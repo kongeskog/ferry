@@ -11,7 +11,7 @@ android {
     compileSdk = 35
     buildToolsVersion = "34.0.0"
     defaultConfig {
-        applicationId = "com.kongeskog.music"
+        applicationId = "com.kongeskog.ferry"
         minSdk = 31
         targetSdk = 31 // the Kompakt runs Android 12
         versionCode = 1

@@ -1,6 +1,6 @@
-# Kompakt Music
+# Ferry
 
-Standalone e-ink music and podcast player for the **Mudita Kompakt** (`com.kongeskog.music`), built with Jetpack Compose and Mudita Mindful Design (MMD).
+Standalone e-ink music and podcast player for the **Mudita Kompakt** (`com.kongeskog.ferry`), built with Jetpack Compose and Mudita Mindful Design (MMD).
 
 Works completely independently of Ferry, while seamlessly reading and writing standard `.m3u8` playlists in `/storage/emulated/0/Music/Playlists/`.
 
@@ -20,5 +20,5 @@ Works completely independently of Ferry, while seamlessly reading and writing st
 gradle assembleRelease
 adb.exe install -r "$(wslpath -w "$PWD/app/build/outputs/apk/release/app-release.apk")"
 # Optional: grant All Files access for on-device .m3u8 editing and audio file deletion:
-adb.exe shell appops set com.kongeskog.music MANAGE_EXTERNAL_STORAGE allow
+adb.exe shell appops set com.kongeskog.ferry MANAGE_EXTERNAL_STORAGE allow
 ```

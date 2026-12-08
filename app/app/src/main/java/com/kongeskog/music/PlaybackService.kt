@@ -780,8 +780,8 @@ class PlaybackService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_music)
-            .setContentTitle(track?.title ?: "Music")
+            .setSmallIcon(R.drawable.ic_stat_music)
+            .setContentTitle(track?.title ?: "Ferry")
             .setContentText(track?.artist ?: "Ready")
             .setContentIntent(openIntent)
             .setOngoing(st.isPlaying)
