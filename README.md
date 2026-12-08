@@ -24,7 +24,8 @@ Audio ecosystem for the **Mudita Kompakt**: a Windows desktop companion that fet
 | | | |
 |---|---|---|
 | ![Podcasts](docs/screenshots/mobile-podcasts.png) | ![Shows](docs/screenshots/mobile-shows.png) | ![Music](docs/screenshots/mobile-music.png) |
-| ![Now Playing](docs/screenshots/mobile-player.png) | ![Playlists](docs/screenshots/mobile-playlists.png) | ![Playlist tracks](docs/screenshots/mobile-playlist.png) |
+| ![Now Playing](docs/screenshots/mobile-player.png) | ![Queue](docs/screenshots/mobile-queue.png) | ![Playlist tracks](docs/screenshots/mobile-playlist.png) |
+| ![Playlists](docs/screenshots/mobile-playlists.png) | | |
 
 ## Installing from Releases
 
