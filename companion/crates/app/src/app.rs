@@ -29,15 +29,26 @@ actions!(
     ]
 );
 
+// gpui 0.3.10+ rejects the "secondary-" alias in KeyBinding::new,
+// so we resolve it at compile time: cmd on macOS, ctrl elsewhere.
+macro_rules! secondary {
+    ($key:literal) => {{
+        #[cfg(target_os = "macos")]
+        { concat!("cmd-", $key) }
+        #[cfg(not(target_os = "macos"))]
+        { concat!("ctrl-", $key) }
+    }};
+}
+
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("secondary-n", AddLink, Some("Ferry")),
-        KeyBinding::new("secondary-r", RefreshAll, Some("Ferry")),
+        KeyBinding::new(secondary!("n"), AddLink, Some("Ferry")),
+        KeyBinding::new(secondary!("r"), RefreshAll, Some("Ferry")),
         KeyBinding::new("f5", RefreshAll, Some("Ferry")),
-        KeyBinding::new("secondary-1", ShowLatest, Some("Ferry")),
-        KeyBinding::new("secondary-2", ShowPhone, Some("Ferry")),
-        KeyBinding::new("secondary-,", ShowSettings, Some("Ferry")),
-        KeyBinding::new("secondary-enter", SendToPhone, Some("Ferry")),
+        KeyBinding::new(secondary!("1"), ShowLatest, Some("Ferry")),
+        KeyBinding::new(secondary!("2"), ShowPhone, Some("Ferry")),
+        KeyBinding::new(secondary!(","), ShowSettings, Some("Ferry")),
+        KeyBinding::new(secondary!("enter"), SendToPhone, Some("Ferry")),
     ]);
 }
 
