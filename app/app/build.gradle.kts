@@ -54,8 +54,11 @@ android {
 
 dependencies {
     implementation("com.mudita:MMD:1.0.2")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.material:material-icons-extended:1.7.3")
     implementation("androidx.media:media:1.7.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20260814")
 }

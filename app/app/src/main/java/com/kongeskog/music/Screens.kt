@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -69,6 +70,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,27 +83,28 @@ import com.mudita.mmd.components.tabs.TabMMD
 import com.mudita.mmd.components.text.TextMMD
 import com.mudita.mmd.components.text_field.TextFieldMMD
 
-private enum class MainTab(val label: String) {
-    MUSIC("Music"),
-    PODCASTS("Podcasts"),
-    AUDIOBOOKS("Books"),
-    PLAYLISTS("Playlists"),
+private enum class MainTab(val label: Int) {
+    MUSIC(R.string.tab_music),
+    PODCASTS(R.string.tab_podcasts),
+    AUDIOBOOKS(R.string.tab_books),
+    PLAYLISTS(R.string.tab_playlists),
+    RADIO(R.string.tab_radio),
 }
 
-private enum class MusicSubTab(val label: String) {
-    SONGS("Songs"),
-    ARTISTS("Artists"),
-    ALBUMS("Albums"),
+private enum class MusicSubTab(val label: Int) {
+    SONGS(R.string.subtab_songs),
+    ARTISTS(R.string.subtab_artists),
+    ALBUMS(R.string.subtab_albums),
 }
 
-private enum class PodcastSubTab(val label: String) {
-    EPISODES("Episodes"),
-    SHOWS("Shows"),
+private enum class PodcastSubTab(val label: Int) {
+    EPISODES(R.string.subtab_episodes),
+    SHOWS(R.string.subtab_shows),
 }
 
-private enum class AudiobookSubTab(val label: String) {
-    BOOKS("Books"),
-    FILES("Files"),
+private enum class AudiobookSubTab(val label: Int) {
+    BOOKS(R.string.subtab_books),
+    FILES(R.string.subtab_files),
 }
 
 private enum class GroupKind {
@@ -152,6 +155,12 @@ fun MusicApp(
     podcastStatus: StatusFilter,
     bookSort: SortOrder,
     bookStatus: StatusFilter,
+    radioStations: List<RadioStation>,
+    onPlayRadioStation: (RadioStation) -> Unit,
+    onPlayRadioChannel: (RadioChannel) -> Unit,
+    onKeepRadioChannel: (RadioChannel) -> Unit,
+    onForgetRadioStation: (RadioStation) -> Unit,
+    onKeepAddressStation: (String, String) -> Unit,
     onRequestPermission: () -> Unit,
     onOpenAllFilesSettings: () -> Unit,
     onMusicSortChange: (SortOrder) -> Unit,
@@ -175,12 +184,17 @@ fun MusicApp(
     onAddTracksToPlaylist: (PlaylistModel, List<Track>) -> Unit,
     onSavePlaylistTracks: (PlaylistModel, List<Track>) -> Unit,
 ) {
+    val musicLabel = stringResource(R.string.music)
+    val podcastsLabel = stringResource(R.string.podcasts)
+    val audiobooksLabel = stringResource(R.string.audiobooks)
+    val searchLabel = stringResource(R.string.search)
+
     if (!hasPermission) {
         Column(Modifier.fillMaxSize().background(Color.White)) {
             AppBar("Ferry")
             EmptyNote(
-                "Allow storage access to play your music, podcasts, and playlists.",
-                action = "Allow access",
+                stringResource(R.string.permission_message),
+                action = stringResource(R.string.allow_access),
                 onAction = onRequestPermission,
             )
         }
@@ -245,6 +259,12 @@ fun MusicApp(
                     stack[stack.lastIndex] = Screen.NowPlaying
                 }
             }
+            val queuePaths = playback.userQueue.map { it.path }.distinct()
+            val queueLabel = if (queuePaths.size == 1) {
+                stringResource(R.string.queue_one_track)
+            } else {
+                stringResource(R.string.queue_many_tracks, queuePaths.size)
+            }
             QueueScreen(
                 playback = playback,
                 onBack = { pop() },
@@ -260,10 +280,8 @@ fun MusicApp(
                 onUpcomingTrackActions = { t -> push(Screen.TrackActions(t.path)) },
                 onSaveQueue = {
                     if (canWriteFiles) {
-                        val paths = playback.userQueue.map { it.path }.distinct()
-                        if (paths.isNotEmpty()) {
-                            val label = if (paths.size == 1) "Queue · 1 track" else "Queue · ${paths.size} tracks"
-                            push(Screen.PickPlaylist(paths, label))
+                        if (queuePaths.isNotEmpty()) {
+                            push(Screen.PickPlaylist(queuePaths, queueLabel))
                         }
                     } else {
                         push(Screen.NeedWriteAccess)
@@ -280,7 +298,7 @@ fun MusicApp(
                 onBack = { pop() },
                 onPlay = { list, idx ->
                     val alreadyPlaying = list.getOrNull(idx)?.path == playback.currentTrack?.path && playback.isPlaying
-                    onPlayContext("Search", list, idx)
+                    onPlayContext(searchLabel, list, idx)
                     if (alreadyPlaying) push(Screen.NowPlaying)
                 },
                 onTrackActions = { t -> push(Screen.TrackActions(t.path)) },
@@ -289,7 +307,7 @@ fun MusicApp(
         }
         Screen.MusicSort -> {
             FilterSortScreen(
-                title = "Sort Music",
+                title = stringResource(R.string.sort_music),
                 status = null,
                 sort = musicSort,
                 sortOptions = MusicSortOptions,
@@ -302,7 +320,7 @@ fun MusicApp(
         }
         Screen.PodcastFilterSort -> {
             FilterSortScreen(
-                title = "Filter & Sort",
+                title = stringResource(R.string.filter_sort),
                 status = podcastStatus,
                 sort = podcastSort,
                 sortOptions = SortOrder.entries,
@@ -315,7 +333,7 @@ fun MusicApp(
         }
         Screen.BookFilterSort -> {
             FilterSortScreen(
-                title = "Filter & Sort",
+                title = stringResource(R.string.filter_sort),
                 status = bookStatus,
                 sort = bookSort,
                 sortOptions = SortOrder.entries,
@@ -414,9 +432,9 @@ fun MusicApp(
         }
         Screen.CreatePlaylist -> {
             TextEntryScreen(
-                title = "New playlist",
+                title = stringResource(R.string.new_playlist),
                 initial = "",
-                actionLabel = "Create",
+                actionLabel = stringResource(R.string.create),
                 onBack = { pop() },
                 onSubmit = { name ->
                     val created = onCreatePlaylist(name, emptyList())
@@ -432,9 +450,9 @@ fun MusicApp(
                 pop()
             } else {
                 TextEntryScreen(
-                    title = "Rename playlist",
+                    title = stringResource(R.string.rename_playlist),
                     initial = pl.name,
-                    actionLabel = "Save",
+                    actionLabel = stringResource(R.string.save),
                     onBack = { pop() },
                     onSubmit = { newName ->
                         val renamed = onRenamePlaylist(pl, newName)
@@ -453,9 +471,9 @@ fun MusicApp(
                 pop()
             } else {
                 ConfirmScreen(
-                    title = "Delete file",
-                    message = "Delete \"${track.title}\" permanently from your phone?",
-                    actionLabel = "Delete",
+                    title = stringResource(R.string.delete_file),
+                    message = stringResource(R.string.delete_file_message, track.title),
+                    actionLabel = stringResource(R.string.delete),
                     onBack = { pop() },
                     onConfirm = {
                         onDeleteTrack(track)
@@ -473,9 +491,9 @@ fun MusicApp(
                 pop()
             } else {
                 ConfirmScreen(
-                    title = "Delete playlist",
-                    message = "Delete \"${pl.name}\"? Your audio files stay on the phone.",
-                    actionLabel = "Delete",
+                    title = stringResource(R.string.delete_playlist),
+                    message = stringResource(R.string.delete_playlist_message, pl.name),
+                    actionLabel = stringResource(R.string.delete),
                     onBack = { pop() },
                     onConfirm = {
                         onDeletePlaylist(pl)
@@ -488,9 +506,9 @@ fun MusicApp(
         }
         Screen.ConfirmClearQueue -> {
             ConfirmScreen(
-                title = "Clear queue",
-                message = "Clear all ${playback.userQueue.size} tracks from the queue?",
-                actionLabel = "Clear",
+                title = stringResource(R.string.clear_queue),
+                message = stringResource(R.string.clear_queue_message, playback.userQueue.size),
+                actionLabel = stringResource(R.string.clear),
                 onBack = { pop() },
                 onConfirm = {
                     PlaybackController.clearUserQueue()
@@ -501,10 +519,10 @@ fun MusicApp(
         }
         Screen.NeedWriteAccess -> {
             Column(Modifier.fillMaxSize().background(Color.White)) {
-                AppBar("File access", onBack = { pop() })
+                AppBar(stringResource(R.string.file_access), onBack = { pop() })
                 EmptyNote(
-                    "Allow \"All files access\" in Settings so Music can edit playlists and delete audio files.",
-                    action = "Open Settings",
+                    stringResource(R.string.file_access_message),
+                    action = stringResource(R.string.open_settings),
                     onAction = {
                         pop()
                         onOpenAllFilesSettings()
@@ -603,7 +621,7 @@ fun MusicApp(
                         onSort = { push(Screen.MusicSort) },
                         onPlay = { list, idx ->
                             val alreadyPlaying = list.getOrNull(idx)?.path == playback.currentTrack?.path && playback.isPlaying
-                            onPlayContext("Music", list, idx)
+                            onPlayContext(musicLabel, list, idx)
                             if (alreadyPlaying) push(Screen.NowPlaying)
                         },
                         onOpenGroup = { kind, title -> push(Screen.GroupDetail(kind, title)) },
@@ -627,7 +645,7 @@ fun MusicApp(
                         onFilterSort = { push(Screen.PodcastFilterSort) },
                         onPlay = { list, idx ->
                             val alreadyPlaying = list.getOrNull(idx)?.path == playback.currentTrack?.path && playback.isPlaying
-                            onPlayContext("Podcasts", list, idx)
+                            onPlayContext(podcastsLabel, list, idx)
                             if (alreadyPlaying) push(Screen.NowPlaying)
                         },
                         onOpenShow = { title -> push(Screen.GroupDetail(GroupKind.SHOWS, title)) },
@@ -661,6 +679,14 @@ fun MusicApp(
                             if (canWriteFiles) push(Screen.ConfirmDeleteTrack(t.path))
                             else push(Screen.NeedWriteAccess)
                         },
+                    )
+                    MainTab.RADIO -> RadioTabScreen(
+                        keptStations = radioStations,
+                        onPlayStation = onPlayRadioStation,
+                        onPlayChannel = onPlayRadioChannel,
+                        onKeepChannel = onKeepRadioChannel,
+                        onForgetStation = onForgetRadioStation,
+                        onKeepAddressStation = onKeepAddressStation,
                     )
                     MainTab.PLAYLISTS -> PlaylistsTabScreen(
                         playlists = playlists,
@@ -703,7 +729,7 @@ fun MusicApp(
                     stack.add(Screen.Home)
                 },
                 icon = Icons.Filled.MusicNote,
-                label = "Music",
+                label = musicLabel,
             )
             BottomNavItem(
                 selected = (tab == MainTab.PODCASTS && current == Screen.Home) ||
@@ -714,7 +740,7 @@ fun MusicApp(
                     stack.add(Screen.Home)
                 },
                 icon = Icons.Filled.Podcasts,
-                label = "Podcasts",
+                label = podcastsLabel,
             )
             BottomNavItem(
                 selected = (tab == MainTab.AUDIOBOOKS && current == Screen.Home) ||
@@ -725,7 +751,7 @@ fun MusicApp(
                     stack.add(Screen.Home)
                 },
                 icon = Icons.AutoMirrored.Filled.MenuBook,
-                label = "Books",
+                label = audiobooksLabel,
             )
             BottomNavItem(
                 selected = (tab == MainTab.PLAYLISTS && current == Screen.Home) ||
@@ -736,7 +762,17 @@ fun MusicApp(
                     stack.add(Screen.Home)
                 },
                 icon = Icons.AutoMirrored.Filled.QueueMusic,
-                label = "Playlists",
+                label = stringResource(R.string.tab_playlists),
+            )
+            BottomNavItem(
+                selected = tab == MainTab.RADIO && current == Screen.Home,
+                onClick = {
+                    tab = MainTab.RADIO
+                    stack.clear()
+                    stack.add(Screen.Home)
+                },
+                icon = Icons.Filled.Radio,
+                label = stringResource(R.string.tab_radio),
             )
         }
     }
@@ -777,15 +813,15 @@ private fun MusicTabScreen(
     BackHandler(editing) { editing = false }
 
     Column(Modifier.fillMaxSize()) {
-        AppBar(if (editing) "Edit" else "Music", showRule = false) {
+        AppBar(if (editing) stringResource(R.string.edit) else stringResource(R.string.music), showRule = false) {
             if (editing) {
-                IconButton(onClick = { editing = false }) { Icon(Icons.Filled.Check, "Done") }
+                IconButton(onClick = { editing = false }) { Icon(Icons.Filled.Check, stringResource(R.string.done)) }
             } else {
-                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search") }
+                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, stringResource(R.string.search)) }
                 if (subTab == MusicSubTab.SONGS) {
-                    IconButton(onClick = onSort) { Icon(Icons.Filled.Tune, "Sort") }
+                    IconButton(onClick = onSort) { Icon(Icons.Filled.Tune, stringResource(R.string.sort)) }
                     if (songs.isNotEmpty()) {
-                        IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, "Edit") }
+                        IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, stringResource(R.string.edit)) }
                     }
                 }
             }
@@ -803,7 +839,7 @@ private fun MusicTabScreen(
                     },
                     text = {
                         TextMMD(
-                            t.label,
+                            stringResource(t.label),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = if (t == subTab) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
@@ -828,7 +864,7 @@ private fun MusicTabScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextMMD(
-                        if (editing) "Tap for actions · × to delete" else "${sort.label} · ${songs.size}",
+                        if (editing) stringResource(R.string.tap_actions_delete) else "${stringResource(sort.label)} · ${songs.size}",
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -837,7 +873,7 @@ private fun MusicTabScreen(
                 DottedDivider(inset = 0.dp)
 
                 if (songs.isEmpty()) {
-                    EmptyNote("No music yet")
+                    EmptyNote(stringResource(R.string.no_music_yet))
                     return
                 }
 
@@ -866,7 +902,7 @@ private fun MusicTabScreen(
                 val groupKind = if (subTab == MusicSubTab.ARTISTS) GroupKind.ARTISTS else GroupKind.ALBUMS
                 val listState = if (subTab == MusicSubTab.ARTISTS) artistsState else albumsState
                 if (groups.isEmpty()) {
-                    EmptyNote("No ${subTab.label.lowercase()} yet")
+                    EmptyNote(if (subTab == MusicSubTab.ARTISTS) stringResource(R.string.no_artists_yet) else stringResource(R.string.no_albums_yet))
                     return
                 }
                 GroupList(
@@ -911,22 +947,22 @@ private fun PodcastsTabScreen(
     if (subTab != PodcastSubTab.EPISODES || episodes.isEmpty()) editing = false
     BackHandler(editing) { editing = false }
 
-    val summary = buildList {
-        if (status != StatusFilter.ALL) add(status.label)
-        add(sort.label)
-        add("${episodes.size}")
-    }.joinToString(" · ")
+    val summary = listOfNotNull(
+        if (status != StatusFilter.ALL) stringResource(status.label) else null,
+        stringResource(sort.label),
+        "${episodes.size}",
+    ).joinToString(" · ")
 
     Column(Modifier.fillMaxSize()) {
-        AppBar(if (editing) "Edit" else "Podcasts", showRule = false) {
+        AppBar(if (editing) stringResource(R.string.edit) else stringResource(R.string.podcasts), showRule = false) {
             if (editing) {
-                IconButton(onClick = { editing = false }) { Icon(Icons.Filled.Check, "Done") }
+                IconButton(onClick = { editing = false }) { Icon(Icons.Filled.Check, stringResource(R.string.done)) }
             } else {
-                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search") }
+                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, stringResource(R.string.search)) }
                 if (subTab == PodcastSubTab.EPISODES) {
-                    IconButton(onClick = onFilterSort) { Icon(Icons.Filled.Tune, "Filter and sort") }
+                    IconButton(onClick = onFilterSort) { Icon(Icons.Filled.Tune, stringResource(R.string.filter_and_sort)) }
                     if (episodes.isNotEmpty()) {
-                        IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, "Edit") }
+                        IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, stringResource(R.string.edit)) }
                     }
                 }
             }
@@ -944,7 +980,7 @@ private fun PodcastsTabScreen(
                     },
                     text = {
                         TextMMD(
-                            t.label,
+                            stringResource(t.label),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = if (t == subTab) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
@@ -969,7 +1005,7 @@ private fun PodcastsTabScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextMMD(
-                        if (editing) "Check listened · edit · delete" else summary,
+                        if (editing) stringResource(R.string.check_listened_edit_delete) else summary,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -979,8 +1015,8 @@ private fun PodcastsTabScreen(
 
                 if (episodes.isEmpty()) {
                     EmptyNote(
-                        if (status != StatusFilter.ALL) "No episodes match this filter" else "No podcasts yet",
-                        action = if (status != StatusFilter.ALL) "Filter & Sort" else null,
+                        if (status != StatusFilter.ALL) stringResource(R.string.no_episodes_filter) else stringResource(R.string.no_podcasts_yet),
+                        action = if (status != StatusFilter.ALL) stringResource(R.string.filter_sort) else null,
                         onAction = onFilterSort,
                     )
                     return
@@ -1009,7 +1045,7 @@ private fun PodcastsTabScreen(
             }
             PodcastSubTab.SHOWS -> {
                 if (shows.isEmpty()) {
-                    EmptyNote("No shows yet")
+                    EmptyNote(stringResource(R.string.no_shows_yet))
                     return
                 }
                 GroupList(
@@ -1054,22 +1090,23 @@ private fun AudiobooksTabScreen(
     if (subTab != AudiobookSubTab.FILES || files.isEmpty()) editing = false
     BackHandler(editing) { editing = false }
 
-    val summary = buildList {
-        if (status != StatusFilter.ALL) add(status.label)
-        add(sort.label)
-        add("${files.size}")
-    }.joinToString(" · ")
+    val summary = listOfNotNull(
+        if (status != StatusFilter.ALL) stringResource(status.label) else null,
+        stringResource(sort.label),
+        "${files.size}",
+    ).joinToString(" · ")
 
     Column(Modifier.fillMaxSize()) {
-        AppBar(if (editing) "Edit" else "Audiobooks", showRule = false) {
+        val audiobooksLabel = stringResource(R.string.audiobooks)
+        AppBar(if (editing) stringResource(R.string.edit) else audiobooksLabel, showRule = false) {
             if (editing) {
-                IconButton(onClick = { editing = false }) { Icon(Icons.Filled.Check, "Done") }
+                IconButton(onClick = { editing = false }) { Icon(Icons.Filled.Check, stringResource(R.string.done)) }
             } else {
-                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search") }
+                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, stringResource(R.string.search)) }
                 if (subTab == AudiobookSubTab.FILES) {
-                    IconButton(onClick = onFilterSort) { Icon(Icons.Filled.Tune, "Filter and sort") }
+                    IconButton(onClick = onFilterSort) { Icon(Icons.Filled.Tune, stringResource(R.string.filter_and_sort)) }
                     if (files.isNotEmpty()) {
-                        IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, "Edit") }
+                        IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, stringResource(R.string.edit)) }
                     }
                 }
             }
@@ -1087,7 +1124,7 @@ private fun AudiobooksTabScreen(
                     },
                     text = {
                         TextMMD(
-                            t.label,
+                            stringResource(t.label),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = if (t == subTab) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
@@ -1100,7 +1137,7 @@ private fun AudiobooksTabScreen(
         when (subTab) {
             AudiobookSubTab.BOOKS -> {
                 if (books.isEmpty()) {
-                    EmptyNote("No audiobooks yet. Put files in /Audiobooks/ on your phone.")
+                    EmptyNote(stringResource(R.string.no_audiobooks_yet))
                     return
                 }
                 ScrollList(Modifier.weight(1f), booksState) {
@@ -1161,7 +1198,7 @@ private fun AudiobooksTabScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextMMD(
-                        if (editing) "Check listened · edit · delete" else summary,
+                        if (editing) stringResource(R.string.check_listened_edit_delete) else summary,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1171,9 +1208,9 @@ private fun AudiobooksTabScreen(
 
                 if (files.isEmpty()) {
                     EmptyNote(
-                        if (status != StatusFilter.ALL) "No files match this filter"
-                        else "No audiobooks yet. Put files in /Audiobooks/ on your phone.",
-                        action = if (status != StatusFilter.ALL) "Filter & Sort" else null,
+                        if (status != StatusFilter.ALL) stringResource(R.string.no_files_filter)
+                        else stringResource(R.string.no_audiobooks_yet),
+                        action = if (status != StatusFilter.ALL) stringResource(R.string.filter_sort) else null,
                         onAction = onFilterSort,
                     )
                     return
@@ -1192,7 +1229,7 @@ private fun AudiobooksTabScreen(
                             CleanTrackRow(
                                 track = track,
                                 playing = track.path == currentPath,
-                                onClick = { onPlay("Audiobooks", files, idx) },
+                                onClick = { onPlay(audiobooksLabel, files, idx) },
                                 onLongClick = { onTrackActions(track) },
                             )
                         }
@@ -1264,23 +1301,23 @@ private fun CollectionScreen(
     BackHandler(editing) { editing = false }
 
     Column(Modifier.fillMaxSize()) {
-        AppBar(if (editing) "Edit" else title, onBack = if (editing) null else onBack) {
+        AppBar(if (editing) stringResource(R.string.edit) else title, onBack = if (editing) null else onBack) {
             if (editing) {
-                IconButton(onClick = { editing = false }) { Icon(Icons.Filled.Check, "Done") }
+                IconButton(onClick = { editing = false }) { Icon(Icons.Filled.Check, stringResource(R.string.done)) }
             } else {
                 if (tracks.isNotEmpty()) {
-                    IconButton(onClick = { onPlay(0) }) { Icon(Icons.Filled.PlayArrow, "Play all") }
+                    IconButton(onClick = { onPlay(0) }) { Icon(Icons.Filled.PlayArrow, stringResource(R.string.play_all)) }
                     IconButton(onClick = onSaveAsPlaylist) {
-                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Save as playlist")
+                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.save_as_playlist))
                     }
-                    IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, "Edit") }
+                    IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, stringResource(R.string.edit)) }
                 }
             }
         }
         val hasResumeItems = tracks.any { it.supportsResume }
         TextMMD(
             if (editing) {
-                if (hasResumeItems) "Check listened · edit · delete" else "Tap for actions · × to delete"
+                if (hasResumeItems) stringResource(R.string.check_listened_edit_delete) else stringResource(R.string.tap_actions_delete)
             } else subtitle,
             Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall,
@@ -1323,14 +1360,14 @@ private fun PlaylistsTabScreen(
     onOpen: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        AppBar("Playlists") {
-            IconButton(onClick = onCreate) { Icon(Icons.Filled.Add, "New playlist") }
+        AppBar(stringResource(R.string.playlists)) {
+            IconButton(onClick = onCreate) { Icon(Icons.Filled.Add, stringResource(R.string.new_playlist)) }
         }
 
         if (playlists.isEmpty()) {
             EmptyNote(
-                "No playlists yet. Create one here or sync from Ferry.",
-                action = "New playlist",
+                stringResource(R.string.no_playlists_yet),
+                action = stringResource(R.string.new_playlist),
                 onAction = onCreate,
             )
             return
@@ -1386,29 +1423,29 @@ private fun PlaylistDetailScreen(
     BackHandler(editing) { editing = false }
 
     Column(Modifier.fillMaxSize()) {
-        AppBar(if (editing) "Edit" else playlist.name, onBack = if (editing) null else onBack) {
+        AppBar(if (editing) stringResource(R.string.edit) else playlist.name, onBack = if (editing) null else onBack) {
             if (editing) {
                 IconButton(onClick = {
                     if (canWriteFiles) onAddTracks() else onNeedWriteAccess()
-                }) { Icon(Icons.Filled.Add, "Add tracks") }
+                }) { Icon(Icons.Filled.Add, stringResource(R.string.add_tracks)) }
                 IconButton(onClick = {
                     if (canWriteFiles) onRename() else onNeedWriteAccess()
-                }) { Icon(Icons.Filled.DriveFileRenameOutline, "Rename") }
+                }) { Icon(Icons.Filled.DriveFileRenameOutline, stringResource(R.string.rename)) }
                 IconButton(onClick = {
                     if (canWriteFiles) onDelete() else onNeedWriteAccess()
-                }) { Icon(Icons.Filled.Delete, "Delete playlist") }
-                IconButton(onClick = { editing = false }) { Icon(Icons.Filled.Check, "Done") }
+                }) { Icon(Icons.Filled.Delete, stringResource(R.string.delete_playlist)) }
+                IconButton(onClick = { editing = false }) { Icon(Icons.Filled.Check, stringResource(R.string.done)) }
             } else {
                 if (tracks.isNotEmpty()) {
-                    IconButton(onClick = { onPlay(0) }) { Icon(Icons.Filled.PlayArrow, "Play") }
+                    IconButton(onClick = { onPlay(0) }) { Icon(Icons.Filled.PlayArrow, stringResource(R.string.play)) }
                 }
                 IconButton(onClick = {
                     if (canWriteFiles) editing = true else onNeedWriteAccess()
-                }) { Icon(Icons.Filled.Edit, "Edit playlist") }
+                }) { Icon(Icons.Filled.Edit, stringResource(R.string.edit_playlist)) }
             }
         }
         TextMMD(
-            if (editing) "Reorder or remove tracks" else "${tracks.size} tracks",
+            if (editing) stringResource(R.string.reorder_tracks) else stringResource(R.string.track_count, tracks.size),
             Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
@@ -1417,8 +1454,8 @@ private fun PlaylistDetailScreen(
 
         if (tracks.isEmpty()) {
             EmptyNote(
-                "Playlist is empty",
-                action = "Add tracks",
+                stringResource(R.string.playlist_empty),
+                action = stringResource(R.string.add_tracks),
                 onAction = { if (canWriteFiles) onAddTracks() else onNeedWriteAccess() },
             )
             return
@@ -1479,7 +1516,7 @@ private fun CleanTrackRow(
             ?.takeUnless { track.publishedYearOnly }
             ?.let { LibraryLogic.formatUploadDate(it, yearOnly = false) }
         val statusText = when {
-            track.isListened -> "Finished"
+            track.isListened -> stringResource(R.string.finished)
             track.inProgress && track.durationMs > 0L -> LibraryLogic.formatTimeLeft(track.remainingMs)
             track.durationMs > 0L -> LibraryLogic.formatLengthWords(track.durationMs)
             else -> ""
@@ -1513,7 +1550,7 @@ private fun CleanTrackRow(
                 Spacer(Modifier.height(2.dp))
             }
             TextMMD(
-                if (playing) "▶ ${track.title}" else track.title,
+                if (playing) stringResource(R.string.playing_track, track.title) else track.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (playing) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
@@ -1533,7 +1570,7 @@ private fun CleanTrackRow(
                         Spacer(Modifier.width(5.dp))
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = "Finished",
+                            contentDescription = stringResource(R.string.finished),
                             modifier = Modifier.size(14.dp),
                             tint = Color.Black,
                         )
@@ -1562,7 +1599,7 @@ private fun CleanTrackRow(
     ) {
         Column(Modifier.weight(1f)) {
             TextMMD(
-                if (playing) "▶ ${track.title}" else track.title,
+                if (playing) stringResource(R.string.playing_track, track.title) else track.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (playing) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
@@ -1630,7 +1667,7 @@ private fun EditLibraryRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onDelete) { Icon(Icons.Filled.Close, "Delete file") }
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Close, stringResource(R.string.delete_file)) }
     }
 }
 
@@ -1664,11 +1701,11 @@ private fun EditPlaylistRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (canUp) IconButton(onClick = onUp) { Icon(Icons.Filled.KeyboardArrowUp, "Move up") }
+        if (canUp) IconButton(onClick = onUp) { Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.move_up)) }
         else Spacer(Modifier.size(48.dp))
-        if (canDown) IconButton(onClick = onDown) { Icon(Icons.Filled.KeyboardArrowDown, "Move down") }
+        if (canDown) IconButton(onClick = onDown) { Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.move_down)) }
         else Spacer(Modifier.size(48.dp))
-        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, "Remove") }
+        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, stringResource(R.string.remove)) }
     }
 }
 
@@ -1701,14 +1738,14 @@ private fun SearchScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.Black)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = Color.Black)
             }
             Box(
                 Modifier.weight(1f).padding(horizontal = 4.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (query.isEmpty()) {
-                    TextMMD("Search", style = MaterialTheme.typography.titleMedium)
+                    TextMMD(stringResource(R.string.search), style = MaterialTheme.typography.titleMedium)
                 }
                 BasicTextField(
                     value = query,
@@ -1721,13 +1758,13 @@ private fun SearchScreen(
             }
             if (query.isNotEmpty()) {
                 IconButton(onClick = { query = "" }) {
-                    Icon(Icons.Filled.Close, "Clear", tint = Color.Black)
+                    Icon(Icons.Filled.Close, stringResource(R.string.clear), tint = Color.Black)
                 }
             }
         }
         SolidRule()
         if (results.isEmpty()) {
-            EmptyNote("No matches")
+            EmptyNote(stringResource(R.string.no_matches))
             return
         }
         ScrollList(Modifier.weight(1f)) {
@@ -1757,7 +1794,7 @@ private fun FilterSortScreen(
 ) {
     Column(Modifier.fillMaxSize().background(Color.White)) {
         AppBar(title, onBack = onBack) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.Check, "Done") }
+            IconButton(onClick = onBack) { Icon(Icons.Filled.Check, stringResource(R.string.done)) }
         }
         Column(
             Modifier
@@ -1768,10 +1805,10 @@ private fun FilterSortScreen(
         ) {
             if (status != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextMMD("Status", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    TextMMD(stringResource(R.string.status), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatusFilter.entries.forEach { s ->
-                            ChoiceButton(s.label, s == status, Modifier.weight(1f)) { onStatusChange(s) }
+                            ChoiceButton(stringResource(s.label), s == status, Modifier.weight(1f)) { onStatusChange(s) }
                         }
                     }
                 }
@@ -1779,7 +1816,7 @@ private fun FilterSortScreen(
             }
 
             Column {
-                TextMMD("Sort by", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                TextMMD(stringResource(R.string.sort_by), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 sortOptions.forEach { option ->
                     Row(
@@ -1796,7 +1833,7 @@ private fun FilterSortScreen(
                         RadioButtonMMD(selected = option == sort, onClick = { onSortChange(option) })
                         Spacer(Modifier.width(12.dp))
                         TextMMD(
-                            option.label,
+                            stringResource(option.label),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (option == sort) FontWeight.Bold else FontWeight.Medium,
                         )
@@ -1809,8 +1846,8 @@ private fun FilterSortScreen(
             Modifier.fillMaxWidth().padding(Gutter),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SecondaryButton("Reset", Modifier.weight(1f), onClick = onReset)
-            PrimaryButton("Done", Modifier.weight(1f), onClick = onBack)
+            SecondaryButton(stringResource(R.string.reset), Modifier.weight(1f), onClick = onReset)
+            PrimaryButton(stringResource(R.string.done), Modifier.weight(1f), onClick = onBack)
         }
     }
 }
@@ -1827,7 +1864,7 @@ private fun TrackActionsScreen(
     onDelete: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(Color.White)) {
-        AppBar("Track", onBack = onBack)
+        AppBar(stringResource(R.string.track), onBack = onBack)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1851,19 +1888,19 @@ private fun TrackActionsScreen(
         DottedDivider(inset = 0.dp)
         Column(Modifier.weight(1f)) {
             if (onRemoveFromQueue != null) {
-                ActionRow(Icons.Filled.PlaylistRemove, "Remove from queue", onClick = onRemoveFromQueue)
+                ActionRow(Icons.Filled.PlaylistRemove, stringResource(R.string.remove_from_queue), onClick = onRemoveFromQueue)
                 DottedDivider()
             } else {
                 if (onPlayNext != null) {
-                    ActionRow(Icons.AutoMirrored.Filled.PlaylistPlay, "Play next in queue", onClick = onPlayNext)
+                    ActionRow(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.play_next_queue), onClick = onPlayNext)
                     DottedDivider()
                 }
                 if (onAddToQueue != null) {
-                    ActionRow(Icons.AutoMirrored.Filled.QueueMusic, "Play last in queue", onClick = onAddToQueue)
+                    ActionRow(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.play_last_queue), onClick = onAddToQueue)
                     DottedDivider()
                 }
             }
-            ActionRow(Icons.AutoMirrored.Filled.PlaylistAdd, "Save to playlist", onClick = onSaveToPlaylist)
+            ActionRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.save_to_playlist), onClick = onSaveToPlaylist)
             DottedDivider()
             if (track.supportsResume) {
                 Row(
@@ -1885,12 +1922,12 @@ private fun TrackActionsScreen(
                         tint = Color.Black,
                     )
                     Spacer(Modifier.width(16.dp))
-                    TextMMD("Listened", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextMMD(stringResource(R.string.listened), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     SwitchMMD(checked = track.isListened, onCheckedChange = { onToggleListened() })
                 }
                 DottedDivider()
             }
-            ActionRow(Icons.Filled.Delete, "Delete", onClick = onDelete)
+            ActionRow(Icons.Filled.Delete, stringResource(R.string.delete), onClick = onDelete)
             DottedDivider()
         }
     }
@@ -1928,7 +1965,7 @@ private fun PickPlaylistScreen(
     var newName by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().background(Color.White)) {
-        AppBar(if (targetPaths.size > 1) "Save queue" else "Add to playlist", onBack = onBack)
+        AppBar(if (targetPaths.size > 1) stringResource(R.string.save_queue) else stringResource(R.string.add_to_playlist), onBack = onBack)
         TextMMD(
             subtitle,
             Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
@@ -1973,12 +2010,12 @@ private fun PickPlaylistScreen(
             TextFieldMMD(
                 value = newName,
                 onValueChange = { newName = it },
-                placeholder = { TextMMD("New playlist") },
+                placeholder = { TextMMD(stringResource(R.string.new_playlist)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
             SecondaryButton(
-                "Add",
+                stringResource(R.string.add),
                 enabled = newName.isNotBlank(),
                 onClick = { onCreateAndAdd(newName.trim()) },
             )
@@ -2000,15 +2037,15 @@ private fun AddTracksScreen(
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     Column(Modifier.fillMaxSize().background(Color.White)) {
-        AppBar("Add to ${playlist.name}", onBack = onBack) {
+        AppBar(stringResource(R.string.add_to_playlist_title, playlist.name), onBack = onBack) {
             if (selected.isNotEmpty()) {
                 IconButton(onClick = {
                     onConfirm(candidates.filter { it.path in selected })
-                }) { Icon(Icons.Filled.Check, "Add") }
+                }) { Icon(Icons.Filled.Check, stringResource(R.string.add)) }
             }
         }
         if (candidates.isEmpty()) {
-            EmptyNote("All tracks are already in this playlist")
+            EmptyNote(stringResource(R.string.all_tracks_already))
             return
         }
         ScrollList(Modifier.weight(1f)) {
@@ -2045,7 +2082,7 @@ private fun AddTracksScreen(
         }
         SolidRule()
         PrimaryButton(
-            if (selected.isEmpty()) "Select tracks" else "Add ${selected.size}",
+            if (selected.isEmpty()) stringResource(R.string.select_tracks) else stringResource(R.string.add_count, selected.size),
             Modifier.fillMaxWidth().padding(Gutter),
             enabled = selected.isNotEmpty(),
         ) { onConfirm(candidates.filter { it.path in selected }) }
@@ -2076,12 +2113,12 @@ private fun TextEntryScreen(
             TextFieldMMD(
                 value = value,
                 onValueChange = { value = it },
-                placeholder = { TextMMD("Name") },
+                placeholder = { TextMMD(stringResource(R.string.name)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SecondaryButton("Cancel", Modifier.weight(1f), onClick = onBack)
+                SecondaryButton(stringResource(R.string.cancel), Modifier.weight(1f), onClick = onBack)
                 PrimaryButton(actionLabel, Modifier.weight(1f), enabled = value.isNotBlank()) {
                     onSubmit(value.trim())
                 }
@@ -2108,7 +2145,7 @@ private fun ConfirmScreen(
             TextMMD(message, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(28.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SecondaryButton("Cancel", Modifier.weight(1f), onClick = onBack)
+                SecondaryButton(stringResource(R.string.cancel), Modifier.weight(1f), onClick = onBack)
                 PrimaryButton(actionLabel, Modifier.weight(1f), onClick = onConfirm)
             }
         }

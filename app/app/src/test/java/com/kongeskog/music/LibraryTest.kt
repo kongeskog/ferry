@@ -382,4 +382,21 @@ class LibraryTest {
             LibraryLogic.sortTracks(listOf(oldUploadDownloadedToday, newUploadDownloadedYesterday), SortOrder.RECENTLY_ADDED).map { it.title }
         )
     }
+
+    @Test
+    fun padded_and_differently_cased_id3_artists_are_one_group() {
+        val tracks = listOf(
+            track(1, "Always with You", artist = "Nick Lewis"),
+            track(2, "Bring the light", artist = "Nick Lewis                    "),
+            track(3, "Kristie\'s Elephant", artist = "Nick Lewis "),
+            track(4, "Madre", artist = "nick lewis"),
+            track(5, "Other", artist = "Someone Else"),
+        ).map { it.copy(artist = LibraryLogic.cleanTag(it.artist), title = LibraryLogic.cleanTag(it.title)) }
+        val groups = LibraryLogic.groupByArtists(tracks)
+        assertEquals(2, groups.size)
+        val nick = groups.first { it.title.equals("Nick Lewis", ignoreCase = true) }
+        assertEquals(4, nick.tracks.size)
+        assertEquals("Nick Lewis", nick.title)
+        assertEquals("4", nick.subtitle)
+    }
 }

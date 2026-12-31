@@ -192,6 +192,7 @@ class PlaybackService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        Strings.init(applicationContext)
         stateStore = TrackStateStore(this)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         createChannel()
@@ -541,32 +542,68 @@ class PlaybackService : Service() {
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
-                setDataSource(track.path)
-                prepare()
-                val dur = duration.toLong().coerceAtLeast(0L)
+                setDataSource(track.streamUrl ?: track.path)
+                setOnCompletionListener { onTrackCompleted() }
+            }
+            mediaPlayer = mp
+            if (track.streamUrl != null) {
+                // Radio and other network streams: prepare off the main thread.
+                mp.setOnPreparedListener { prepared ->
+                    if (mediaPlayer !== prepared) return@setOnPreparedListener
+                    try {
+                        prepared.start()
+                        applySpeed(PlaybackController.state.value.speed)
+                        registerNoisy()
+                        val dur = prepared.duration.toLong().coerceAtLeast(track.durationMs)
+                        PlaybackController.updateState {
+                            it.copy(isPlaying = true, positionMs = prepared.currentPosition.toLong(), durationMs = dur)
+                        }
+                        updateSessionMetadata(track, dur)
+                        updateSessionState()
+                        updateNotification()
+                    } catch (_: Exception) {
+                        releasePlayer()
+                        PlaybackController.updateState { it.copy(isPlaying = false) }
+                    }
+                }
+                mp.setOnErrorListener { _, _, _ ->
+                    releasePlayer()
+                    PlaybackController.updateState { it.copy(isPlaying = false) }
+                    updateSessionState()
+                    updateNotification()
+                    true
+                }
+                PlaybackController.updateState {
+                    it.copy(isPlaying = true, positionMs = 0L, durationMs = track.durationMs)
+                }
+                updateSessionMetadata(track, track.durationMs)
+                updateSessionState()
+                updateNotification()
+                mp.prepareAsync()
+            } else {
+                mp.prepare()
+                val dur = mp.duration.toLong().coerceAtLeast(0L)
                 val startPos = if (savedPos in 1000L until (dur - 3000L).coerceAtLeast(1000L)) {
                     savedPos
                 } else {
                     0L
                 }
-                if (startPos > 0L) seekTo(startPos.toInt())
-                setOnCompletionListener { onTrackCompleted() }
-                start()
+                if (startPos > 0L) mp.seekTo(startPos.toInt())
+                mp.start()
+                applySpeed(PlaybackController.state.value.speed)
+                registerNoisy()
+                PlaybackController.updateState {
+                    it.copy(
+                        isPlaying = true,
+                        positionMs = mp.currentPosition.toLong(),
+                        durationMs = mp.duration.toLong().coerceAtLeast(track.durationMs),
+                    )
+                }
+                startPositionSaver()
+                updateSessionMetadata(track, mp.duration.toLong())
+                updateSessionState()
+                updateNotification()
             }
-            mediaPlayer = mp
-            applySpeed(PlaybackController.state.value.speed)
-            registerNoisy()
-            PlaybackController.updateState {
-                it.copy(
-                    isPlaying = true,
-                    positionMs = mp.currentPosition.toLong(),
-                    durationMs = mp.duration.toLong().coerceAtLeast(track.durationMs),
-                )
-            }
-            startPositionSaver()
-            updateSessionMetadata(track, mp.duration.toLong())
-            updateSessionState()
-            updateNotification()
         } catch (_: Exception) {
             releasePlayer()
             PlaybackController.updateState { it.copy(isPlaying = false) }
@@ -760,7 +797,7 @@ class PlaybackService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Music playback",
+            Strings.get(R.string.notif_channel_playback, "Music playback"),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
             setShowBadge(false)
@@ -782,7 +819,7 @@ class PlaybackService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_music)
             .setContentTitle(track?.title ?: "Ferry")
-            .setContentText(track?.artist ?: "Ready")
+            .setContentText(track?.displayArtist ?: Strings.get(R.string.notif_ready, "Ready"))
             .setContentIntent(openIntent)
             .setOngoing(st.isPlaying)
             .setSilent(true)
