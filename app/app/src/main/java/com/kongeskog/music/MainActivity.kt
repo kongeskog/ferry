@@ -16,11 +16,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.mudita.mmd.ThemeMMD
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var stateStore: TrackStateStore
     private lateinit var mediaLibrary: MediaLibrary
+    private lateinit var radioStore: RadioStore
     private val playlistStore = PlaylistStore()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var resumed by mutableStateOf(true)
     private var hasPermission by mutableStateOf(false)
@@ -31,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private var podcastStatus by mutableStateOf(StatusFilter.ALL)
     private var bookSort by mutableStateOf(SortOrder.TITLE_ASC)
     private var bookStatus by mutableStateOf(StatusFilter.ALL)
+    private var radioStations by mutableStateOf<List<RadioStation>>(emptyList())
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -41,9 +50,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Strings.init(applicationContext)
         stateStore = TrackStateStore(this)
         stateStore.exportSnapshot()
         mediaLibrary = MediaLibrary(this, stateStore)
+        radioStore = RadioStore(this)
+        reloadRadio()
         val prefs = getSharedPreferences("kompakt_music", Context.MODE_PRIVATE)
         musicSort = SortOrder.fromName(prefs.getString("music_sort", null))
         podcastSort = SortOrder.fromName(prefs.getString("podcast_sort", SortOrder.NEWEST.name))
@@ -75,6 +87,15 @@ class MainActivity : ComponentActivity() {
                         podcastStatus = podcastStatus,
                         bookSort = bookSort,
                         bookStatus = bookStatus,
+                        radioStations = radioStations,
+                        onPlayRadioStation = { station -> playRadio(station) },
+                        onPlayRadioChannel = { channel -> playRadioChannel(channel) },
+                        onKeepRadioChannel = { channel -> keepRadioChannel(channel) },
+                        onForgetRadioStation = { station ->
+                            radioStore.forget(station.id)
+                            reloadRadio()
+                        },
+                        onKeepAddressStation = { name, streamUrl -> keepAddressStation(name, streamUrl) },
                         onRequestPermission = {
                             permissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
                         },
@@ -144,9 +165,11 @@ class MainActivity : ComponentActivity() {
                             reloadAll()
                         },
                         onDeleteTrack = { track ->
-                            PlaybackController.onTrackDeleted(track.path)
-                            if (mediaLibrary.deleteTrack(track, playlistStore)) {
-                                reloadAll()
+                            if (!track.isRadio) {
+                                PlaybackController.onTrackDeleted(track.path)
+                                if (mediaLibrary.deleteTrack(track, playlistStore)) {
+                                    reloadAll()
+                                }
                             }
                         },
                         onCreatePlaylist = { name, initialTracks ->
@@ -185,6 +208,7 @@ class MainActivity : ComponentActivity() {
         if (hasPermission) {
             reloadAll()
         }
+        reloadRadio()
     }
 
     override fun onPause() {
@@ -192,9 +216,95 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
     private fun reloadAll() {
         tracks = mediaLibrary.loadTracks()
         playlists = playlistStore.loadPlaylists()
         PlaybackController.refreshTrackMetadata(tracks.associateBy { it.path })
+    }
+
+    private fun reloadRadio() {
+        scope.launch {
+            radioStations = withContext(Dispatchers.IO) { radioStore.getAll() }
+        }
+    }
+
+    private fun playRadioChannel(channel: RadioChannel) {
+        scope.launch {
+            val stream = channel.streamUrl
+                ?: withContext(Dispatchers.IO) { RadioGarden.resolveStream(channel.id) }
+                ?: return@launch
+            playRadio(
+                RadioStation(
+                    id = channel.id,
+                    title = channel.title,
+                    place = channel.place,
+                    country = channel.country,
+                    streamUrl = stream,
+                    keptAtMillis = System.currentTimeMillis(),
+                )
+            )
+        }
+    }
+
+    private fun keepRadioChannel(channel: RadioChannel) {
+        scope.launch {
+            val stream = channel.streamUrl
+                ?: withContext(Dispatchers.IO) { RadioGarden.resolveStream(channel.id) }
+                ?: return@launch
+            withContext(Dispatchers.IO) {
+                radioStore.keep(
+                    RadioStation(
+                        id = channel.id,
+                        title = channel.title,
+                        place = channel.place,
+                        country = channel.country,
+                        streamUrl = stream,
+                        keptAtMillis = System.currentTimeMillis(),
+                    )
+                )
+            }
+            reloadRadio()
+        }
+    }
+
+    private fun keepAddressStation(name: String, streamUrl: String) {
+        scope.launch {
+            val host = runCatching { android.net.Uri.parse(streamUrl).host }.getOrNull().orEmpty()
+            withContext(Dispatchers.IO) {
+                radioStore.keep(
+                    RadioStation(
+                        id = "ADDRESS:$streamUrl",
+                        title = name.trim().ifBlank { host.ifBlank { streamUrl } },
+                        place = host,
+                        country = "",
+                        streamUrl = streamUrl,
+                        keptAtMillis = System.currentTimeMillis(),
+                    )
+                )
+            }
+            reloadRadio()
+        }
+    }
+
+    private fun playRadio(station: RadioStation) {
+        val track = Track(
+            id = station.id.hashCode().toLong(),
+            title = station.title,
+            artist = station.place.ifBlank { station.country }.ifBlank { "Radio" },
+            album = "Radio",
+            durationMs = 0L,
+            path = "radio:${station.id}",
+            dateAddedSec = station.keptAtMillis / 1000L,
+            folder = "Radio",
+            isPodcast = false,
+            streamUrl = station.streamUrl,
+            isRadio = true,
+        )
+        PlaybackController.playContext(this, "Radio", listOf(track), 0)
     }
 }

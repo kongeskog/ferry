@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -136,7 +137,7 @@ fun MiniPlayerBar(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                        contentDescription = if (queueCount > 0) "Queue ($queueCount)" else "Queue",
+                        contentDescription = if (queueCount > 0) stringResource(R.string.queue_with_count, queueCount) else stringResource(R.string.queue),
                         modifier = Modifier.size(26.dp),
                         tint = Color.Black,
                     )
@@ -145,7 +146,7 @@ fun MiniPlayerBar(
             IconButton(onClick = onTogglePlay) {
                 Icon(
                     imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    contentDescription = if (isPlaying) stringResource(R.string.pause) else stringResource(R.string.play),
                     modifier = Modifier.size(32.dp),
                     tint = Color.Black,
                 )
@@ -206,15 +207,15 @@ fun NowPlayingScreen(
             title = when {
                 track.isPodcast -> track.showName
                 track.isAudiobook -> track.bookTitle
-                else -> "Now Playing"
+                else -> stringResource(R.string.now_playing)
             },
             onBack = onBack,
             actions = {
                 IconButton(onClick = { onDelete(track) }) {
-                    Icon(Icons.Filled.Delete, "Delete", tint = Color.Black)
+                    Icon(Icons.Filled.Delete, stringResource(R.string.delete), tint = Color.Black)
                 }
                 IconButton(onClick = onOpenQueue) {
-                    Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue", tint = Color.Black)
+                    Icon(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.queue), tint = Color.Black)
                 }
             },
         )
@@ -236,7 +237,7 @@ fun NowPlayingScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 TextMMD(
-                    if (track.isPodcast) track.showName else track.artist,
+                    if (track.isPodcast) track.showName else track.displayArtist,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -284,12 +285,12 @@ fun NowPlayingScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = { PlaybackController.previous() }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.SkipPrevious, "Previous", Modifier.size(34.dp), tint = Color.Black)
+                        Icon(Icons.Filled.SkipPrevious, stringResource(R.string.previous), Modifier.size(34.dp), tint = Color.Black)
                     }
                     Spacer(Modifier.width(4.dp))
                     HoldSeekButton(
                         icon = Icons.Filled.Replay10,
-                        contentDescription = "Rewind 10s or hold to scrub",
+                        contentDescription = stringResource(R.string.rewind_10),
                         tapDeltaMs = -10_000L,
                         holdStepMs = -5_000L,
                     )
@@ -307,7 +308,7 @@ fun NowPlayingScreen(
                     ) {
                         Icon(
                             imageVector = if (playback.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (playback.isPlaying) "Pause" else "Play",
+                            contentDescription = if (playback.isPlaying) stringResource(R.string.pause) else stringResource(R.string.play),
                             modifier = Modifier.size(38.dp),
                             tint = Color.White,
                         )
@@ -315,13 +316,13 @@ fun NowPlayingScreen(
                     Spacer(Modifier.width(16.dp))
                     HoldSeekButton(
                         icon = Icons.Filled.Forward10,
-                        contentDescription = "Forward 10s or hold to scrub",
+                        contentDescription = stringResource(R.string.forward_10),
                         tapDeltaMs = 10_000L,
                         holdStepMs = 5_000L,
                     )
                     Spacer(Modifier.width(4.dp))
                     IconButton(onClick = { PlaybackController.next() }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.SkipNext, "Next", Modifier.size(34.dp), tint = Color.Black)
+                        Icon(Icons.Filled.SkipNext, stringResource(R.string.next), Modifier.size(34.dp), tint = Color.Black)
                     }
                 }
 
@@ -335,13 +336,13 @@ fun NowPlayingScreen(
                 ) {
                     IconToggleButton(
                         icon = if (playback.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                        contentDescription = "Repeat",
+                        contentDescription = stringResource(R.string.repeat),
                         active = playback.repeatMode != RepeatMode.OFF,
                         onClick = { PlaybackController.cycleRepeatMode() },
                     )
                     IconToggleButton(
                         icon = Icons.Filled.Shuffle,
-                        contentDescription = "Shuffle",
+                        contentDescription = stringResource(R.string.shuffle),
                         active = playback.shuffle,
                         onClick = { PlaybackController.toggleShuffle() },
                     )
@@ -370,14 +371,14 @@ fun NowPlayingScreen(
                     if (track.supportsResume) {
                         IconToggleButton(
                             icon = if (track.isListened) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                            contentDescription = if (track.isListened) "Listened" else "Mark listened",
+                            contentDescription = if (track.isListened) stringResource(R.string.listened) else stringResource(R.string.mark_listened),
                             active = track.isListened,
                             onClick = { onToggleListened(track) },
                         )
                     }
                     IconToggleButton(
                         icon = Icons.AutoMirrored.Filled.PlaylistAdd,
-                        contentDescription = "Save to playlist",
+                        contentDescription = stringResource(R.string.save_to_playlist),
                         active = false,
                         onClick = { onAddToPlaylist(track) },
                     )
@@ -448,7 +449,7 @@ fun QueueScreen(
     )
 
     Column(Modifier.fillMaxSize().background(Color.White)) {
-        AppBar(if (editing) "Edit queue" else "Queue", onBack = if (editing) null else onBack) {
+        AppBar(if (editing) stringResource(R.string.edit_queue) else stringResource(R.string.queue), onBack = if (editing) null else onBack) {
             if (editing) {
                 IconButton(
                     onClick = {
@@ -456,33 +457,37 @@ fun QueueScreen(
                         else PlaybackController.clearUserQueue()
                     },
                 ) {
-                    Icon(Icons.Filled.DeleteSweep, "Clear queue", tint = Color.Black)
+                    Icon(Icons.Filled.DeleteSweep, stringResource(R.string.clear_queue), tint = Color.Black)
                 }
                 IconButton(onClick = { editing = false }) {
-                    Icon(Icons.Filled.Check, "Done", tint = Color.Black)
+                    Icon(Icons.Filled.Check, stringResource(R.string.done), tint = Color.Black)
                 }
             } else if (userQueue.isNotEmpty()) {
                 IconButton(onClick = onSaveQueue) {
-                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Save queue", tint = Color.Black)
+                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.save_queue), tint = Color.Black)
                 }
                 IconButton(onClick = { editing = true }) {
-                    Icon(Icons.Filled.Edit, "Edit queue", tint = Color.Black)
+                    Icon(Icons.Filled.Edit, stringResource(R.string.edit_queue), tint = Color.Black)
                 }
             }
         }
 
         if (userQueue.isEmpty() && upcoming.isEmpty()) {
-            EmptyNote("Nothing playing")
+            EmptyNote(stringResource(R.string.nothing_playing))
             return
         }
 
+        val queueHeaderTitle = if (userQueueIndex in userQueue.indices) {
+            stringResource(R.string.queue_position, userQueueIndex + 1, userQueue.size)
+        } else {
+            stringResource(R.string.queue_count, userQueue.size)
+        }
+        val nextFromTitle = stringResource(
+            R.string.next_from,
+            playback.contextName.ifBlank { stringResource(R.string.list) },
+        )
         ScrollList(Modifier.weight(1f), listState) {
             if (userQueue.isNotEmpty()) {
-                val queueHeaderTitle = if (userQueueIndex in userQueue.indices) {
-                    "Queue · ${userQueueIndex + 1} / ${userQueue.size}"
-                } else {
-                    "Queue (${userQueue.size})"
-                }
                 item(key = "hdr-queue") {
                     QueueHeaderBar(
                         title = queueHeaderTitle,
@@ -512,7 +517,7 @@ fun QueueScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 TextMMD(
-                                    if (isCurrent) "▶ ${track.title}" else track.title,
+                                    if (isCurrent) stringResource(R.string.playing_track, track.title) else track.title,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
@@ -527,20 +532,20 @@ fun QueueScreen(
                             }
                             if (idx > 0) {
                                 IconButton(onClick = { PlaybackController.moveUserQueueItem(idx, idx - 1) }) {
-                                    Icon(Icons.Filled.KeyboardArrowUp, "Move up", tint = Color.Black)
+                                    Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.move_up), tint = Color.Black)
                                 }
                             } else {
                                 Spacer(Modifier.size(48.dp))
                             }
                             if (idx < userQueue.lastIndex) {
                                 IconButton(onClick = { PlaybackController.moveUserQueueItem(idx, idx + 1) }) {
-                                    Icon(Icons.Filled.KeyboardArrowDown, "Move down", tint = Color.Black)
+                                    Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.move_down), tint = Color.Black)
                                 }
                             } else {
                                 Spacer(Modifier.size(48.dp))
                             }
                             IconButton(onClick = { PlaybackController.removeUserQueueItem(idx) }) {
-                                Icon(Icons.Filled.Close, "Remove", tint = Color.Black)
+                                Icon(Icons.Filled.Close, stringResource(R.string.remove), tint = Color.Black)
                             }
                         }
                     } else {
@@ -556,8 +561,7 @@ fun QueueScreen(
             }
 
             if (upcoming.isNotEmpty()) {
-                val fromLabel = playback.contextName.ifBlank { "list" }
-                item(key = "hdr-ctx") { QueueSectionHeader("Next from $fromLabel") }
+                item(key = "hdr-ctx") { QueueSectionHeader(nextFromTitle) }
                 itemsIndexed(upcoming, key = { idx, t -> "ctx-${t.path}#$idx" }) { offset, track ->
                     QueueTrackRow(
                         track = track,
@@ -601,16 +605,16 @@ private fun QueueHeaderBar(
                 QueueMiniToggle(
                     icon = if (repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                     contentDescription = when (repeatMode) {
-                        RepeatMode.OFF -> "Repeat off"
-                        RepeatMode.ALL -> "Repeat all"
-                        RepeatMode.ONE -> "Repeat one"
+                        RepeatMode.OFF -> stringResource(R.string.repeat_off)
+                        RepeatMode.ALL -> stringResource(R.string.repeat_all)
+                        RepeatMode.ONE -> stringResource(R.string.repeat_one)
                     },
                     active = repeatMode != RepeatMode.OFF,
                     onClick = onCycleRepeat,
                 )
                 QueueMiniToggle(
                     icon = Icons.Filled.Shuffle,
-                    contentDescription = if (shuffle) "Shuffle on" else "Shuffle off",
+                    contentDescription = if (shuffle) stringResource(R.string.shuffle_on) else stringResource(R.string.shuffle_off),
                     active = shuffle,
                     onClick = onToggleShuffle,
                 )
@@ -704,7 +708,7 @@ private fun QueueTrackRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             TextMMD(
-                if (active) "▶ ${track.title}" else track.title,
+                if (active) stringResource(R.string.playing_track, track.title) else track.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,

@@ -55,6 +55,23 @@ import com.mudita.mmd.components.buttons.OutlinedButtonMMD
 import com.mudita.mmd.components.nav_bar.NavigationBarDefaultsMMD
 import com.mudita.mmd.components.text.TextMMD
 import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
+import androidx.compose.ui.res.stringResource
+
+/** Resource lookup for non-composable helpers; falls back to English in JVM tests. */
+object Strings {
+    private var app: Context? = null
+
+    fun init(context: Context) {
+        app = context.applicationContext
+    }
+
+    val ready: Boolean get() = app != null
+
+    fun get(id: Int, fallback: String, vararg args: Any): String {
+        val ctx = app ?: return fallback
+        return if (args.isEmpty()) ctx.getString(id) else ctx.getString(id, *args)
+    }
+}
 
 /** False while the app is in the background, so nothing ticks or redraws off-screen. */
 val LocalResumed = compositionLocalOf { true }
@@ -166,7 +183,7 @@ fun AppBar(
             navigationIcon = {
                 if (onBack != null) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.Black)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = Color.Black)
                     }
                 }
             },
