@@ -29,6 +29,8 @@ pub enum FeedKind {
     /// A Spotify playlist or album. Spotify supplies the track list; the
     /// audio is found on YouTube Music.
     Spotify,
+    /// An album or playlist from a Navidrome/Subsonic server.
+    Navidrome,
     /// Anything else: items only link to web pages.
     Other,
 }
@@ -40,6 +42,7 @@ impl FeedKind {
             FeedKind::YouTube => "youtube",
             FeedKind::Playlist => "playlist",
             FeedKind::Spotify => "spotify",
+            FeedKind::Navidrome => "navidrome",
             FeedKind::Other => "other",
         }
     }
@@ -50,6 +53,7 @@ impl FeedKind {
             "youtube" => FeedKind::YouTube,
             "playlist" => FeedKind::Playlist,
             "spotify" => FeedKind::Spotify,
+            "navidrome" => FeedKind::Navidrome,
             _ => FeedKind::Other,
         }
     }
@@ -58,7 +62,7 @@ impl FeedKind {
 impl FeedKind {
     /// A fixed list of tracks, as opposed to a show that publishes episodes.
     pub fn is_collection(self) -> bool {
-        matches!(self, FeedKind::Playlist | FeedKind::Spotify)
+        matches!(self, FeedKind::Playlist | FeedKind::Spotify | FeedKind::Navidrome)
     }
 }
 
@@ -199,7 +203,7 @@ impl Episode {
         }
         match self.feed_kind {
             Some(FeedKind::Podcast | FeedKind::YouTube | FeedKind::Other) => true,
-            Some(FeedKind::Spotify | FeedKind::Playlist) => false,
+            Some(FeedKind::Spotify | FeedKind::Playlist | FeedKind::Navidrome) => false,
             None => self.duration_secs.is_some_and(|secs| secs >= 20 * 60),
         }
     }
@@ -329,6 +333,11 @@ pub struct Settings {
     /// Quality used when audio has to be converted to MP3.
     pub quality: AudioQuality,
     pub theme: ThemeChoice,
+    /// Navidrome/Subsonic server address, username and password. Empty when
+    /// no server is set up.
+    pub navidrome_url: String,
+    pub navidrome_user: String,
+    pub navidrome_password: String,
 }
 
 impl Default for Settings {
@@ -345,6 +354,9 @@ impl Default for Settings {
             wifi: false,
             quality: AudioQuality::Standard,
             theme: ThemeChoice::System,
+            navidrome_url: String::new(),
+            navidrome_user: String::new(),
+            navidrome_password: String::new(),
         }
     }
 }

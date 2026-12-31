@@ -71,23 +71,16 @@ fn main() {
             focus: !background,
             ..options
         };
-        let opened = open_window(options, cx, |window, cx| {
+        let start = std::env::var("FERRY_START").ok();
+        open_window(options, cx, move |window, cx| {
             window.set_window_title("Ferry");
-            cx.new(|cx| Ferry::new(engine, events, window, cx))
-        });
-        let (window, ferry) = match opened {
-            Ok(opened) => opened,
-            Err(err) => {
-                log::error!("could not open the window: {err:#}");
-                cx.quit();
-                return;
-            }
-        };
-        if let Ok(start) = std::env::var("FERRY_START") {
-            let _ = window.update(cx, |_, window, cx| {
+            let ferry = cx.new(|cx| Ferry::new(engine, events, window, cx));
+            if let Some(start) = start {
                 ferry.update(cx, |ferry, cx| ferry.start_at(&start, window, cx));
-            });
-        }
+            }
+            ferry
+        })
+        .detach_and_log_err(cx);
         if !background {
             cx.activate(true);
         }

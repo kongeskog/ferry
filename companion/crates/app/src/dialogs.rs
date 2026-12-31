@@ -247,3 +247,108 @@ pub fn pick_playlists(
             )
     });
 }
+
+/// Set up the Navidrome/Subsonic server used for search and downloads.
+pub fn navidrome_server(window: &mut Window, cx: &mut App, engine: Engine) {
+    let settings = engine.settings();
+    let make_input = |cx: &mut App,
+                      window: &mut Window,
+                      placeholder: &'static str,
+                      value: &str,
+                      masked: bool| {
+        let value = value.to_string();
+        cx.new(|cx| {
+            let state = InputState::new(window, cx)
+                .placeholder(placeholder)
+                .masked(masked);
+            if !value.is_empty() {
+                state.default_value(value)
+            } else {
+                state
+            }
+        })
+    };
+    let server = make_input(cx, window, "https://music.example.org", &settings.navidrome_url, false);
+    let user = make_input(cx, window, "Username", &settings.navidrome_user, false);
+    let password = make_input(cx, window, "Password", &settings.navidrome_password, true);
+    let first_frame = Rc::new(Cell::new(true));
+    window.open_dialog(cx, move |dialog, window, cx| {
+        if first_frame.replace(false) {
+            server.focus_handle(cx).focus(window, cx);
+        }
+        let engine = engine.clone();
+        let server_for_ok = server.clone();
+        let user_for_ok = user.clone();
+        let password_for_ok = password.clone();
+        let save = move |engine: &Engine, window: &mut Window, cx: &mut App| {
+            let mut settings = engine.settings();
+            settings.navidrome_url = server_for_ok.read(cx).value().trim().to_string();
+            settings.navidrome_user = user_for_ok.read(cx).value().trim().to_string();
+            settings.navidrome_password = password_for_ok.read(cx).value().to_string();
+            engine.update_settings(settings);
+            window.close_dialog(cx);
+        };
+        let save_for_ok = save.clone();
+        let engine_for_ok = engine.clone();
+        let save_for_btn = save;
+        let engine_for_btn = engine.clone();
+        let theme = cx.theme();
+        dialog
+            .title("Navidrome server")
+            .w(px(460.))
+            .on_ok(move |_, window, cx| {
+                save_for_ok(&engine_for_ok, window, cx);
+                false
+            })
+            .child(
+                v_flex()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(
+                                "Connect to Navidrome or another Subsonic server. Songs, \
+                                 albums and playlists from it join the results in Add, and \
+                                 download straight from the server.",
+                            ),
+                    )
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(div().text_xs().text_color(theme.muted_foreground).child("Server address"))
+                            .child(Input::new(&server).cleanable(true)),
+                    )
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(div().text_xs().text_color(theme.muted_foreground).child("Username"))
+                            .child(Input::new(&user).cleanable(true)),
+                    )
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(div().text_xs().text_color(theme.muted_foreground).child("Password"))
+                            .child(Input::new(&password).mask_toggle()),
+                    )
+                    .child(
+                        h_flex()
+                            .justify_end()
+                            .gap_2()
+                            .child(
+                                Button::new("navidrome-cancel")
+                                    .label("Cancel")
+                                    .on_click(|_, window, cx| window.close_dialog(cx)),
+                            )
+                            .child(
+                                Button::new("navidrome-save")
+                                    .primary()
+                                    .label("Save")
+                                    .on_click(move |_, window, cx| {
+                                        save_for_btn(&engine_for_btn, window, cx);
+                                    }),
+                            ),
+                    ),
+            )
+    });
+}

@@ -306,8 +306,9 @@ impl AddDialog {
                 .text_sm()
                 .text_color(theme.muted_foreground)
                 .child(if self.text(cx).is_empty() {
-                    "Podcasts, YouTube channels and playlists, and Spotify playlists and \
-                     albums become subscriptions. A single video or song is fetched once."
+                    "Podcasts, YouTube channels and playlists, Spotify playlists and \
+                     albums, and a Navidrome server set in Settings become subscriptions. \
+                     A single video or song is fetched once."
                 } else if ferry_core::search::is_query(&self.text(cx)) {
                     "Press Enter to search for this."
                 } else {
@@ -349,6 +350,7 @@ impl AddDialog {
                                 .child(match hit.kind {
                                     HitKind::Podcast => "Podcasts",
                                     HitKind::Channel => "YouTube channels",
+                                    HitKind::Album => "Albums",
                                     HitKind::Playlist => "Playlists",
                                     HitKind::Video => "Videos",
                                     HitKind::Song => "Songs",
@@ -380,6 +382,7 @@ impl AddDialog {
                                 Icon::new(match hit.kind {
                                     HitKind::Podcast => IconName::AudioLines,
                                     HitKind::Channel => IconName::Sparkles,
+                                    HitKind::Album => IconName::Music,
                                     HitKind::Playlist => IconName::Music,
                                     HitKind::Video => IconName::ArrowDownToLine,
                                     HitKind::Song => IconName::Music,

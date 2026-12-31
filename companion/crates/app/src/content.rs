@@ -1,8 +1,10 @@
 //! The main area: a subscription, the latest episodes, or what is on the phone.
 
-use ferry_core::{EpisodeState, Feed, Playlist};
+use ferry_core::{Episode, EpisodeId, EpisodeState, Feed, FeedKind, Playlist};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{
@@ -24,6 +26,11 @@ impl Ferry {
         let body = match self.selection {
             Selection::Settings => self.render_settings(window, cx).into_any_element(),
             Selection::Feed(_) => match self.selected_feed().cloned() {
+                Some(feed) if feed.kind == FeedKind::Navidrome => v_flex()
+                    .size_full()
+                    .child(self.feed_header(&feed, cx))
+                    .child(self.render_navidrome(cx))
+                    .into_any_element(),
                 Some(feed) => v_flex()
                     .size_full()
                     .child(self.feed_header(&feed, cx))
@@ -110,6 +117,7 @@ impl Ferry {
             (PlaybackFilter::Listened, "Listened"),
             (PlaybackFilter::InProgress, "In progress"),
             (PlaybackFilter::Unlistened, "Unlistened"),
+            (PlaybackFilter::Failed, "Failed"),
         ];
 
         let mut bar = h_flex()
@@ -645,6 +653,576 @@ impl Ferry {
             .into_any_element()
     }
 
+    /// Navidrome overview: letter index, artist -> album -> tracks, and search.
+    fn render_navidrome(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let (border, popover, muted, hover) = {
+            let theme = cx.theme();
+            (
+                theme.border,
+                theme.popover,
+                theme.muted_foreground,
+                theme.list_hover,
+            )
+        };
+        let phone = format::device_name(&self.device);
+        let query = self.navidrome_query.trim().to_lowercase();
+
+        // Group the feed's songs by artist and album, preserving the server order.
+        let mut artists: Vec<(String, Vec<(String, Vec<Episode>)>)> = Vec::new();
+        for episode in &self.episodes {
+            let artist = clean_label(episode.artist.as_deref(), "Unknown artist");
+            let album = clean_label(
+                (!episode.description.trim().is_empty()).then_some(episode.description.as_str()),
+                "Unknown album",
+            );
+            let artist_index = match artists.iter().position(|(name, _)| name == &artist) {
+                Some(index) => index,
+                None => {
+                    artists.push((artist.clone(), Vec::new()));
+                    artists.len() - 1
+                }
+            };
+            let albums = &mut artists[artist_index].1;
+            let album_index = match albums.iter().position(|(name, _)| name == &album) {
+                Some(index) => index,
+                None => {
+                    albums.push((album, Vec::new()));
+                    albums.len() - 1
+                }
+            };
+            albums[album_index].1.push(episode.clone());
+        }
+        artists.sort_by(|(a, _), (b, _)| a.to_lowercase().cmp(&b.to_lowercase()));
+        for (_, albums) in &mut artists {
+            albums.sort_by(|(a, _), (b, _)| a.to_lowercase().cmp(&b.to_lowercase()));
+            for (_, tracks) in albums {
+                tracks.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+            }
+        }
+
+        let artist_matches = |name: &str, albums: &[(String, Vec<Episode>)]| -> bool {
+            query.is_empty()
+                || name.to_lowercase().contains(&query)
+                || albums.iter().any(|(album, tracks)| {
+                    album.to_lowercase().contains(&query)
+                        || tracks.iter().any(|t| t.title.to_lowercase().contains(&query))
+                })
+        };
+        let album_matches = |name: &str, tracks: &[Episode]| -> bool {
+            query.is_empty()
+                || name.to_lowercase().contains(&query)
+                || tracks.iter().any(|t| t.title.to_lowercase().contains(&query)
+                    || t.artist.as_deref().is_some_and(|a| a.to_lowercase().contains(&query)))
+        };
+
+        // Letter chips only for letters that actually have artists.
+        let mut letters: Vec<char> = artists
+            .iter()
+            .filter_map(|(name, _)| name.chars().next().map(|c| {
+                let upper = c.to_ascii_uppercase();
+                if upper.is_ascii_uppercase() { upper } else { '#' }
+            }))
+            .collect();
+        letters.sort_unstable();
+        letters.dedup();
+
+        let mut toolbar = v_flex()
+            .px_8()
+            .py_3()
+            .gap_2p5()
+            .border_b_1()
+            .border_color(border)
+            .bg(popover)
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(div().flex_1().max_w(px(420.)).child(Input::new(&self.navidrome_search).cleanable(true)))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(format!(
+                                "{} artists  ·  {} tracks",
+                                artists.len(),
+                                self.episodes.len()
+                            )),
+                    ),
+            );
+
+        let mut chips = h_flex().gap_1().items_center().flex_wrap();
+        let all_active = self.navidrome_letter.is_none();
+        chips = chips.child(
+            Button::new("nav-letter-all")
+                .xsmall()
+                .rounded_full()
+                .label("All")
+                .map(|b| if all_active { b.primary() } else { b.ghost() })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.navidrome_letter = None;
+                    cx.notify();
+                })),
+        );
+        for (idx, letter) in letters.iter().enumerate() {
+            let letter = *letter;
+            let active = self.navidrome_letter == Some(letter);
+            chips = chips.child(
+                Button::new(("nav-letter", idx))
+                    .xsmall()
+                    .rounded_full()
+                    .label(letter.to_string())
+                    .map(|b| if active { b.primary() } else { b.ghost() })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.navidrome_letter = Some(letter);
+                        this.navidrome_artist = None;
+                        this.navidrome_album = None;
+                        cx.notify();
+                    })),
+            );
+        }
+        toolbar = toolbar.child(chips);
+
+        let mut body = v_flex().gap_0();
+
+        if let (Some(artist_name), Some(album_name)) = (
+            self.navidrome_artist.clone(),
+            self.navidrome_album.clone(),
+        ) {
+            // Album view: its tracks, with the usual download/send row actions.
+            let album_tracks = artists
+                .iter()
+                .find(|(name, _)| name == &artist_name)
+                .and_then(|(_, albums)| albums.iter().find(|(name, _)| name == &album_name))
+                .map(|(_, tracks)| {
+                    tracks
+                        .iter()
+                        .filter(|t| {
+                            query.is_empty()
+                                || t.title.to_lowercase().contains(&query)
+                                || artist_name.to_lowercase().contains(&query)
+                                || album_name.to_lowercase().contains(&query)
+                        })
+                        .cloned()
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            let album_to_take: Vec<EpisodeId> = album_tracks
+                .iter()
+                .filter(|e| e.state == EpisodeState::Available && !e.on_device())
+                .map(|e| e.id)
+                .collect();
+            let album_takeable = album_to_take.len();
+            body = body.child(
+                h_flex()
+                    .px_8()
+                    .py_3()
+                    .gap_3()
+                    .items_center()
+                    .border_b_1()
+                    .border_color(border)
+                    .child(
+                        Button::new("nav-back-artist")
+                            .ghost()
+                            .xsmall()
+                            .label("‹ Back")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.navidrome_album = None;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(album_name.clone()))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child(format!(
+                                        "{artist_name}  ·  {} tracks",
+                                        album_tracks.len()
+                                    )),
+                            ),
+                    )
+                    .when(album_takeable > 0, |row| {
+                        let ids = album_to_take.clone();
+                        let phone = phone.clone();
+                        row.child(
+                            Button::new("nav-album-download")
+                                .small()
+                                .icon(Icon::new(IconName::ArrowDownToLine))
+                                .label(format!("Put album on {phone}"))
+                                .tooltip(format!(
+                                    "Download all {} tracks of this album to the {phone}",
+                                    ids.len()
+                                ))
+                                .on_click(cx.listener(move |this, _, _, _| {
+                                    for id in &ids {
+                                        this.engine.download(*id);
+                                    }
+                                })),
+                        )
+                    }),
+            );
+            if album_tracks.is_empty() {
+                body = body.child(self.empty_note(IconName::Inbox, "No tracks match this search.", cx));
+            } else {
+                body = body.children(album_tracks.iter().map(|episode| {
+                    self.render_episode_row(0, episode, cx)
+                }));
+            }
+        } else if let Some(artist_name) = self.navidrome_artist.clone() {
+            // Artist view: its albums.
+            let albums = artists
+                .iter()
+                .find(|(name, _)| name == &artist_name)
+                .map(|(_, albums)| {
+                    albums
+                        .iter()
+                        .filter(|(name, tracks)| album_matches(name, tracks))
+                        .cloned()
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            body = body.child(
+                h_flex()
+                    .px_8()
+                    .py_3()
+                    .gap_3()
+                    .items_center()
+                    .border_b_1()
+                    .border_color(border)
+                    .child(
+                        Button::new("nav-back-all")
+                            .ghost()
+                            .xsmall()
+                            .label("‹ All artists")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.navidrome_artist = None;
+                                this.navidrome_album = None;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        v_flex()
+                            .min_w_0()
+                            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(artist_name.clone()))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child(format!("{} albums", albums.len())),
+                            ),
+                    ),
+            );
+            if albums.is_empty() {
+                body = body.child(self.empty_note(IconName::Inbox, "No albums match this search.", cx));
+            }
+            for (album_idx, (album_name, tracks)) in albums.into_iter().enumerate() {
+                let count = tracks.len();
+                let name = album_name.clone();
+                let artist = artist_name.clone();
+                let take_ids: Vec<EpisodeId> = tracks
+                    .iter()
+                    .filter(|e| e.state == EpisodeState::Available && !e.on_device())
+                    .map(|e| e.id)
+                    .collect();
+                let take_count = take_ids.len();
+                let phone_label = phone.clone();
+                body = body.child(
+                    h_flex()
+                        .id(("nav-album", album_idx))
+                        .px_8()
+                        .py_3()
+                        .gap_3()
+                        .items_center()
+                        .border_b_1()
+                        .border_color(border)
+                        .hover(|style| style.bg(hover))
+                        .child(
+                            h_flex()
+                                .id(("nav-album-open", album_idx))
+                                .flex_1()
+                                .min_w_0()
+                                .gap_3()
+                                .items_center()
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.navidrome_artist = Some(artist.clone());
+                                    this.navidrome_album = Some(name.clone());
+                                    cx.notify();
+                                }))
+                                .child(
+                                    Icon::new(IconName::Music)
+                                        .size_4()
+                                        .text_color(muted),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_sm()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(album_name),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child(format!("{count} tracks")),
+                                ),
+                        )
+                        .when(take_count > 0, |row| {
+                            row.child(
+                                Button::new(("nav-album-put", album_idx))
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(Icon::new(IconName::ArrowDownToLine))
+                                    .tooltip(format!(
+                                        "Download all {take_count} waiting tracks of this album to the {phone_label}"
+                                    ))
+                                    .on_click(cx.listener(move |this, _, _, _| {
+                                        for id in &take_ids {
+                                            this.engine.download(*id);
+                                        }
+                                    })),
+                            )
+                        }),
+                );
+            }
+        } else if !query.is_empty() {
+            // Search overview: matching artists and matching albums.
+            let matching_artists: Vec<_> = artists
+                .iter()
+                .filter(|(name, albums)| {
+                    name.to_lowercase().contains(&query) || artist_matches(name, albums)
+                })
+                .collect();
+            let matching_albums: Vec<(String, String, Vec<Episode>)> = artists
+                .iter()
+                .flat_map(|(artist, albums)| {
+                    albums
+                        .iter()
+                        .filter(|(album, tracks)| album_matches(album, tracks))
+                        .map(move |(album, tracks)| {
+                            (artist.clone(), album.clone(), tracks.clone())
+                        })
+                })
+                .collect();
+            if matching_artists.is_empty() && matching_albums.is_empty() {
+                body = body.child(self.empty_note(IconName::Inbox, "Nothing matches this search.", cx));
+            } else {
+                if !matching_artists.is_empty() {
+                    body = body.child(section_label("Artists", cx));
+                    for (artist_idx, (artist, albums)) in matching_artists.into_iter().enumerate() {
+                        let name = artist.clone();
+                        let album_count = albums.len();
+                        let track_count: usize = albums.iter().map(|(_, t)| t.len()).sum();
+                        body = body.child(
+                            h_flex()
+                                .id(("nav-artist", artist_idx))
+                                .px_8()
+                                .py_3()
+                                .gap_3()
+                                .items_center()
+                                .border_b_1()
+                                .border_color(border)
+                                .cursor_pointer()
+                                .hover(|style| style.bg(hover))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.navidrome_artist = Some(name.clone());
+                                    this.navidrome_album = None;
+                                    cx.notify();
+                                }))
+                                .child(
+                                    Icon::new(IconName::AudioLines)
+                                        .size_4()
+                                        .text_color(muted),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_sm()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(artist.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child(format!("{album_count} albums  ·  {track_count} tracks")),
+                                ),
+                        );
+                    }
+                }
+                if !matching_albums.is_empty() {
+                    body = body.child(section_label("Albums", cx));
+                    for (album_idx, (artist, album, tracks)) in matching_albums.into_iter().enumerate() {
+                        let a_name = artist.clone();
+                        let al_name = album.clone();
+                        let count = tracks.len();
+                        let take_ids: Vec<EpisodeId> = tracks
+                            .iter()
+                            .filter(|e| e.state == EpisodeState::Available && !e.on_device())
+                            .map(|e| e.id)
+                            .collect();
+                        let take_count = take_ids.len();
+                        let phone_label = phone.clone();
+                        body = body.child(
+                            h_flex()
+                                .id(("nav-search-album", album_idx))
+                                .px_8()
+                                .py_3()
+                                .gap_3()
+                                .items_center()
+                                .border_b_1()
+                                .border_color(border)
+                                .hover(|style| style.bg(hover))
+                                .child(
+                                    h_flex()
+                                        .id(("nav-search-album-open", album_idx))
+                                        .flex_1()
+                                        .min_w_0()
+                                        .gap_3()
+                                        .items_center()
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.navidrome_artist = Some(a_name.clone());
+                                            this.navidrome_album = Some(al_name.clone());
+                                            cx.notify();
+                                        }))
+                                        .child(
+                                            Icon::new(IconName::Music)
+                                                .size_4()
+                                                .text_color(muted),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_sm()
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .child(format!("{artist} — {album}")),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(muted)
+                                                .child(format!("{count} tracks")),
+                                        ),
+                                )
+                                .when(take_count > 0, |row| {
+                                    row.child(
+                                        Button::new(("nav-search-album-put", album_idx))
+                                            .ghost()
+                                            .xsmall()
+                                            .icon(Icon::new(IconName::ArrowDownToLine))
+                                            .tooltip(format!(
+                                                "Download all {take_count} waiting tracks of this album to the {phone_label}"
+                                            ))
+                                            .on_click(cx.listener(move |this, _, _, _| {
+                                                for id in &take_ids {
+                                                    this.engine.download(*id);
+                                                }
+                                            })),
+                                    )
+                                }),
+                        );
+                    }
+                }
+            }
+        } else {
+            // Overview: artists grouped under A, B, C… with the chosen letter filter.
+            let mut any = false;
+            let mut current_letter = None;
+            let mut list = v_flex().gap_0();
+            for (artist_idx, (artist, albums)) in artists.iter().enumerate() {
+                let letter = artist
+                    .chars()
+                    .next()
+                    .map(|c| {
+                        let upper = c.to_ascii_uppercase();
+                        if upper.is_ascii_uppercase() { upper } else { '#' }
+                    })
+                    .unwrap_or('#');
+                if self.navidrome_letter.is_some_and(|chosen| chosen != letter) {
+                    continue;
+                }
+                if !artist_matches(artist, albums) {
+                    continue;
+                }
+                any = true;
+                if current_letter != Some(letter) {
+                    current_letter = Some(letter);
+                    list = list.child(section_label(&letter.to_string(), cx));
+                }
+                let name = artist.clone();
+                let album_count = albums.len();
+                let track_count: usize = albums.iter().map(|(_, t)| t.len()).sum();
+                list = list.child(
+                    h_flex()
+                        .id(("nav-artist-all", artist_idx))
+                        .px_8()
+                        .py_3()
+                        .gap_3()
+                        .items_center()
+                        .border_b_1()
+                        .border_color(border)
+                        .cursor_pointer()
+                        .hover(|style| style.bg(hover))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.navidrome_artist = Some(name.clone());
+                            this.navidrome_album = None;
+                            cx.notify();
+                        }))
+                        .child(
+                            Icon::new(IconName::AudioLines)
+                                .size_4()
+                                .text_color(muted),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(artist.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(format!("{album_count} albums  ·  {track_count} tracks")),
+                        ),
+                );
+            }
+            if !any {
+                body = body.child(self.empty_note(IconName::Inbox, "No artists match this view.", cx));
+            } else {
+                body = body.child(list);
+            }
+        }
+
+        v_flex()
+            .size_full()
+            .child(toolbar)
+            .child(
+                v_flex()
+                    .id("navidrome-browser")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .child(body),
+            )
+            .into_any_element()
+    }
+
     pub(crate) fn empty_note(
         &self,
         icon: IconName,
@@ -748,4 +1326,30 @@ impl Ferry {
                     .child("Tip: copy a link first and Ferry will offer it when you press Add."),
             )
     }
+}
+
+fn clean_label(value: Option<&str>, fallback: &str) -> String {
+    let cleaned = value
+        .unwrap_or_default()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if cleaned.is_empty() {
+        fallback.to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn section_label(title: &str, cx: &mut Context<Ferry>) -> AnyElement {
+    let theme = cx.theme();
+    div()
+        .px_8()
+        .pt_3()
+        .pb_1()
+        .bg(theme.popover)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(crate::theme::mono_eyebrow(title, cx))
+        .into_any_element()
 }

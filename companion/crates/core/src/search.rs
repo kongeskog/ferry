@@ -18,6 +18,7 @@ use crate::proc;
 pub enum HitKind {
     Podcast,
     Channel,
+    Album,
     Playlist,
     Video,
     Song,
@@ -28,7 +29,7 @@ impl HitKind {
     pub fn is_subscription(self) -> bool {
         matches!(
             self,
-            HitKind::Podcast | HitKind::Channel | HitKind::Playlist
+            HitKind::Podcast | HitKind::Channel | HitKind::Album | HitKind::Playlist
         )
     }
 }

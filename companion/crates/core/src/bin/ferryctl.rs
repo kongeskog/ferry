@@ -119,8 +119,10 @@ fn run() -> Result<()> {
         "get" => {
             let link = arg(1).context("missing link")?;
             // A song from `search` is already known; anything else is looked up.
-            let (url, direct) = if ferry_core::search::SongLink::parse(link).is_some() {
-                (link.to_string(), false)
+            let (url, direct) = if ferry_core::search::SongLink::parse(link).is_some()
+                || ferry_core::navidrome::NavidromeLink::parse(link).is_some()
+            {
+                (link.to_string(), true)
             } else {
                 match resolve(&engine, &events, link)? {
                     Resolved::Media(media) => (media.url, media.direct),
@@ -222,6 +224,14 @@ fn run() -> Result<()> {
         "settings" => println!("{:#?}", engine.settings()),
         "set" => {
             let mut settings = engine.settings();
+            if arg(1) == Some("navidrome") {
+                settings.navidrome_url = arg(2).context("missing server address")?.to_string();
+                settings.navidrome_user = arg(3).context("missing username")?.to_string();
+                settings.navidrome_password = arg(4).context("missing password")?.to_string();
+                engine.update_settings(settings);
+                println!("{:#?}", engine.settings());
+                return Ok(());
+            }
             let value = arg(2).context("missing value")?;
             let on = value == "on";
             match arg(1).context("missing setting name")? {

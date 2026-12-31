@@ -137,6 +137,15 @@ impl Ferry {
         let Some(episode) = self.episodes.get(index) else {
             return div().h(px(ROW_HEIGHT)).into_any_element();
         };
+        self.render_episode_row(index, episode, cx)
+    }
+
+    pub(crate) fn render_episode_row(
+        &self,
+        index: usize,
+        episode: &Episode,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let with_show = !matches!(self.selection, Selection::Feed(_));
         // Something that is on the phone and nowhere else is "done".

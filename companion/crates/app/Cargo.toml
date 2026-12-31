@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 ferry-core = { path = "../core" }
-gpui-kit = "0.9.1"
+gpui-kit = "1.2.0"
 anyhow.workspace = true
 log.workspace = true
 async-channel = "2"

@@ -82,6 +82,7 @@ pub fn kind_label(kind: FeedKind) -> &'static str {
         FeedKind::YouTube => "YouTube channel",
         FeedKind::Playlist => "Playlist",
         FeedKind::Spotify => "From Spotify",
+        FeedKind::Navidrome => "From Navidrome",
         FeedKind::Other => "Feed",
     }
 }

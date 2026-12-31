@@ -20,6 +20,8 @@ impl Ferry {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        // A dialog can change settings without going through Ferry.
+        self.settings = self.engine.settings();
         let theme = cx.theme();
         let settings = self.settings.clone();
         let phone = format::device_name(&self.device);
@@ -222,6 +224,58 @@ impl Ferry {
                                 cx,
                             )),
                     )
+                    .child(section("Navidrome", cx).child(row(
+                        "Music server",
+                        "Syncs the Navidrome/Subsonic library into its own subscription; albums \
+                         and playlists also join the results in Add. Downloads come straight \
+                         from the server.",
+                        {
+                            let configured = !settings.navidrome_url.trim().is_empty();
+                            let label = if configured {
+                                format!(
+                                    "{} · {}",
+                                    settings.navidrome_url.trim(),
+                                    settings.navidrome_user.trim()
+                                )
+                            } else {
+                                "Not set up".to_string()
+                            };
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .max_w(px(260.))
+                                        .truncate()
+                                        .text_xs()
+                                        .text_color(theme.muted_foreground)
+                                        .child(label),
+                                )
+                                .children(configured.then(|| {
+                                    Button::new("navidrome-sync")
+                                        .small()
+                                        .label("Sync now")
+                                        .on_click(cx.listener(|this, _, _, _| {
+                                            this.engine.sync_navidrome()
+                                        }))
+                                }))
+                                .child(
+                                    Button::new("navidrome-setup")
+                                        .small()
+                                        .label(if configured { "Change…" } else { "Set up…" })
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            crate::dialogs::navidrome_server(
+                                                window,
+                                                cx,
+                                                this.engine.clone(),
+                                            )
+                                        })),
+                                )
+                                .into_any_element()
+                        },
+                        false,
+                        cx,
+                    )))
                     .child(section("Appearance", cx).child(row(
                         "Theme",
                         "Light, dark, or whatever Windows is using.",
