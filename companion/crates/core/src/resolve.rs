@@ -9,6 +9,7 @@ use crate::feeds::{self, FetchedFeed};
 use crate::http::{Fetched, Http, friendly, host_of};
 use crate::media::{MediaClass, classify};
 use crate::model::MediaPreview;
+use crate::navidrome::NavidromeLink;
 use crate::spotify::SpotifyLink;
 
 const MAX_PAGE_BYTES: u64 = 40 * 1024 * 1024;
@@ -47,6 +48,8 @@ pub enum Found {
     Page { url: String },
     /// Something on Spotify.
     Spotify(SpotifyLink),
+    /// A song, album or playlist on a configured Navidrome/Subsonic server.
+    Navidrome(NavidromeLink),
     /// A YouTube channel whose feed could not be read. YouTube's feeds go
     /// missing at times (a 404 for every channel); the engine can list the
     /// channel from the site instead.
@@ -188,6 +191,10 @@ fn fetch_feed(http: &Http, url: &str) -> Result<Found> {
 
 /// Look at a link and decide what it is. This goes online.
 pub fn resolve(http: &Http, input: &str) -> Result<Found> {
+    // Links to a Navidrome server carry their own scheme too.
+    if let Some(link) = NavidromeLink::parse(input.trim()) {
+        return Ok(Found::Navidrome(link));
+    }
     // Spotify also hands out `spotify:track:…` addresses, which are not URLs.
     if let Some(link) = SpotifyLink::parse(input) {
         return Ok(Found::Spotify(link));

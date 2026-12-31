@@ -17,6 +17,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::format;
+use crate::i18n;
 use crate::sidebar::cover;
 
 #[derive(Debug, Clone)]
@@ -66,7 +67,10 @@ const REQUEST_BASE: u64 = 1 << 32;
 impl AddDialog {
     pub fn new(engine: Engine, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Paste a link, or type a name to search")
+            InputState::new(window, cx).placeholder(i18n::t(
+                "Paste a link, or type a name to search",
+                "Link einfügen oder Namen eingeben, um zu suchen",
+            ))
         });
         let subscription = cx.subscribe_in(
             &input,
@@ -127,7 +131,7 @@ impl AddDialog {
                 input.focus_handle(cx).focus(window, cx);
             }
             dialog
-                .title("Add")
+                .title(i18n::t("Add", "Hinzufügen"))
                 .w(px(540.))
                 // Enter belongs to the text field (look up, search, confirm).
                 // Left alone, the dialog takes it as "OK" and closes.
@@ -142,6 +146,7 @@ impl AddDialog {
         let installing = match activity {
             ToolsActivity::Idle => None,
             ToolsActivity::Working { label, done, total } => {
+                let label = i18n::tools_label(&label);
                 Some(match crate::format::percent(done, total) {
                     Some(percent) => format!("{label}… {percent:.0}%"),
                     None => format!("{label}…"),
@@ -306,12 +311,25 @@ impl AddDialog {
                 .text_sm()
                 .text_color(theme.muted_foreground)
                 .child(if self.text(cx).is_empty() {
-                    "Podcasts, YouTube channels and playlists, and Spotify playlists and \
-                     albums become subscriptions. A single video or song is fetched once."
+                    i18n::t(
+                        "Podcasts, YouTube channels and playlists, Spotify playlists and \
+                         albums, and a Navidrome server set in Settings become subscriptions. \
+                         A single video or song is fetched once.",
+                        "Podcasts, YouTube-Kanäle und -Playlists, Spotify-Playlists und -Alben \
+                         sowie ein in den Einstellungen eingerichteter Navidrome-Server \
+                         werden zu Abos. Ein einzelnes Video oder ein einzelner Titel wird \
+                         einmalig geladen.",
+                    )
                 } else if ferry_core::search::is_query(&self.text(cx)) {
-                    "Press Enter to search for this."
+                    i18n::t(
+                        "Press Enter to search for this.",
+                        "Enter drücken, um danach zu suchen.",
+                    )
                 } else {
-                    "Press Enter to look this link up."
+                    i18n::t(
+                        "Press Enter to look this link up.",
+                        "Enter drücken, um diesen Link nachzuschlagen.",
+                    )
                 })
                 .into_any_element(),
             State::Looking => h_flex()
@@ -321,8 +339,16 @@ impl AddDialog {
                 .text_color(theme.muted_foreground)
                 .child(Spinner::new().small())
                 .child(match &self.installing {
-                    Some(step) => format!("Getting Ferry's media tools (one time). {step}"),
-                    None => "Having a look…".to_string(),
+                    Some(step) => {
+                        i18n::t(
+                            "Getting Ferry's media tools (one time).",
+                            "Ferry-Medienwerkzeuge werden eingerichtet (einmalig).",
+                        )
+                        .to_string()
+                            + " "
+                            + step
+                    }
+                    None => i18n::t("Having a look…", "Wird geprüft…").to_string(),
                 })
                 .into_any_element(),
             State::Results {
@@ -348,10 +374,13 @@ impl AddDialog {
                                 .text_color(muted)
                                 .child(match hit.kind {
                                     HitKind::Podcast => "Podcasts",
-                                    HitKind::Channel => "YouTube channels",
+                                    HitKind::Channel => {
+                                        i18n::t("YouTube channels", "YouTube-Kanäle")
+                                    }
+                                    HitKind::Album => i18n::t("Albums", "Alben"),
                                     HitKind::Playlist => "Playlists",
                                     HitKind::Video => "Videos",
-                                    HitKind::Song => "Songs",
+                                    HitKind::Song => i18n::t("Songs", "Titel"),
                                 }),
                         );
                     }
@@ -380,6 +409,7 @@ impl AddDialog {
                                 Icon::new(match hit.kind {
                                     HitKind::Podcast => IconName::AudioLines,
                                     HitKind::Channel => IconName::Sparkles,
+                                    HitKind::Album => IconName::Music,
                                     HitKind::Playlist => IconName::Music,
                                     HitKind::Video => IconName::ArrowDownToLine,
                                     HitKind::Song => IconName::Music,
@@ -412,7 +442,7 @@ impl AddDialog {
                             .text_sm()
                             .text_color(muted)
                             .child(Spinner::new().small())
-                            .child("Searching…")
+                            .child(i18n::t("Searching…", "Suche…"))
                             .into_any_element(),
                     )
                 } else if hits.is_empty() {
@@ -420,7 +450,10 @@ impl AddDialog {
                         div()
                             .text_sm()
                             .text_color(muted)
-                            .child("Nothing found under that name.")
+                            .child(i18n::t(
+                                "Nothing found under that name.",
+                                "Unter diesem Namen wurde nichts gefunden.",
+                            ))
                             .into_any_element(),
                     )
                 } else if self.engine.tools_status().ytdlp.is_none() {
@@ -430,11 +463,14 @@ impl AddDialog {
                             .pt_2()
                             .text_xs()
                             .text_color(muted)
-                            .child(
+                            .child(i18n::t(
                                 "YouTube channels and videos join the results once Ferry's \
-                                 media tools are installed, which happens with the first \
-                                 video or song you fetch.",
-                            )
+                                     media tools are installed, which happens with the first \
+                                     video or song you fetch.",
+                                "YouTube-Kanäle und -Videos erscheinen in den Ergebnissen, \
+                                     sobald Ferrys Medienwerkzeuge installiert sind. Das \
+                                     passiert beim ersten Video oder Titel, den du lädst.",
+                            ))
                             .into_any_element(),
                     )
                 } else {
@@ -463,7 +499,7 @@ impl AddDialog {
                     format::items(feed.kind, feed.episode_count)
                 );
                 if feed.already_subscribed {
-                    meta.push_str("  ·  already subscribed");
+                    meta.push_str(i18n::t("  ·  already subscribed", "  ·  bereits abonniert"));
                 }
                 card()
                     .child(cover(None, &feed.title, 44.0, cx))
@@ -492,7 +528,13 @@ impl AddDialog {
                                     .text_color(theme.muted_foreground)
                                     .truncate()
                                     .child(if feed.kind.is_collection() {
-                                        format!("Starts with: {first}")
+                                        if i18n::is_de() {
+                                            format!("Beginnt mit: {first}")
+                                        } else {
+                                            format!("Starts with: {first}")
+                                        }
+                                    } else if i18n::is_de() {
+                                        format!("Neueste: {first}")
                                     } else {
                                         format!("Latest: {first}")
                                     })
@@ -522,12 +564,13 @@ impl AddDialog {
                                     .flex_1()
                                     .min_w_0()
                                     .gap_0p5()
-                                    .child(
-                                        div()
-                                            .text_sm()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .child(format!("Audio from {}", media.source)),
-                                    )
+                                    .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(
+                                        if i18n::is_de() {
+                                            format!("Audio von {}", media.source)
+                                        } else {
+                                            format!("Audio from {}", media.source)
+                                        },
+                                    ))
                                     .child(
                                         div()
                                             .text_xs()
@@ -538,10 +581,15 @@ impl AddDialog {
                             ),
                     )
                     .children(needs_tools.then(|| {
-                        div().text_xs().text_color(theme.muted_foreground).child(
-                            "The first download also fetches Ferry's media tools \
-                             (about 290 MB, one time).",
-                        )
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(i18n::t(
+                                "The first download also fetches Ferry's media tools \
+                                 (about 290 MB, one time).",
+                                "Der erste Download lädt auch Ferrys Medienwerkzeuge \
+                                 (etwa 290 MB, einmalig).",
+                            ))
                     }))
                     .into_any_element()
             }
@@ -556,17 +604,21 @@ impl Render for AddDialog {
         let nothing_chosen =
             matches!(self.state, State::Results { .. }) && self.chosen_hit().is_none();
         let (label, busy) = match &self.state {
-            State::Idle | State::Failed(_) if is_query => ("Search", false),
-            State::Idle | State::Failed(_) => ("Look up", false),
+            State::Idle | State::Failed(_) if is_query => (i18n::t("Search", "Suchen"), false),
+            State::Idle | State::Failed(_) => (i18n::t("Look up", "Nachschlagen"), false),
             State::Results { .. } => match self.chosen_hit().map(|hit| hit.kind) {
-                Some(kind) if kind.is_subscription() => ("Subscribe", false),
-                Some(_) => ("Download audio", false),
-                None => ("Choose one", false),
+                Some(kind) if kind.is_subscription() => (i18n::t("Subscribe", "Abonnieren"), false),
+                Some(_) => (i18n::t("Download audio", "Audio herunterladen"), false),
+                None => (i18n::t("Choose one", "Auswählen"), false),
             },
-            State::Looking => ("Looking…", true),
-            State::Found(Resolved::Feed(feed)) if feed.already_subscribed => ("Done", false),
-            State::Found(Resolved::Feed(_)) => ("Subscribe", false),
-            State::Found(Resolved::Media(_)) => ("Download audio", false),
+            State::Looking => (i18n::t("Looking…", "Wird geprüft…"), true),
+            State::Found(Resolved::Feed(feed)) if feed.already_subscribed => {
+                (i18n::t("Done", "Fertig"), false)
+            }
+            State::Found(Resolved::Feed(_)) => (i18n::t("Subscribe", "Abonnieren"), false),
+            State::Found(Resolved::Media(_)) => {
+                (i18n::t("Download audio", "Audio herunterladen"), false)
+            }
         };
         v_flex()
             .gap_4()
@@ -578,7 +630,7 @@ impl Render for AddDialog {
                     .gap_2()
                     .child(
                         Button::new("add-cancel")
-                            .label("Cancel")
+                            .label(i18n::t("Cancel", "Abbrechen"))
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
                     .child(

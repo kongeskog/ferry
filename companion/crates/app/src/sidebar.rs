@@ -13,6 +13,7 @@ use gpui_kit::*;
 
 use crate::app::{Ferry, Selection};
 use crate::format;
+use crate::i18n;
 
 pub const SIDEBAR_WIDTH: f32 = 256.0;
 
@@ -80,8 +81,11 @@ impl Ferry {
                             .primary()
                             .small()
                             .icon(Icon::new(IconName::Plus))
-                            .label("Add")
-                            .tooltip("Add a podcast, channel or link (Ctrl+N)")
+                            .label(i18n::t("Add", "Hinzufügen"))
+                            .tooltip(i18n::t(
+                                "Add a podcast, channel or link (Ctrl+N)",
+                                "Podcast, Kanal oder Link hinzufügen (Ctrl+N)",
+                            ))
                             .on_click(cx.listener(|this, _, window, cx| this.open_add(window, cx))),
                     )
                     .child(
@@ -95,7 +99,10 @@ impl Ferry {
                                     button.icon(Icon::new(IconName::RefreshCw))
                                 }
                             })
-                            .tooltip("Check for new episodes (Ctrl+R)")
+                            .tooltip(i18n::t(
+                                "Check for new episodes (Ctrl+R)",
+                                "Nach neuen Folgen suchen (Ctrl+R)",
+                            ))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.engine.refresh_all();
                                 cx.notify();
@@ -106,7 +113,7 @@ impl Ferry {
                             .ghost()
                             .small()
                             .icon(Icon::new(IconName::Settings))
-                            .tooltip("Settings (Ctrl+,)")
+                            .tooltip(i18n::t("Settings (Ctrl+,)", "Einstellungen (Ctrl+,)"))
                             .on_click(
                                 cx.listener(|this, _, _, cx| this.select(Selection::Settings, cx)),
                             ),
@@ -122,7 +129,7 @@ impl Ferry {
             .nav_item(
                 "nav-latest",
                 IconName::Sparkles,
-                "Latest",
+                i18n::t("Latest", "Neueste"),
                 None,
                 Selection::Latest,
                 cx,
@@ -132,7 +139,7 @@ impl Ferry {
             .nav_item(
                 "nav-phone",
                 IconName::Smartphone,
-                "On Kompakt",
+                i18n::t("On Kompakt", "Auf Kompakt"),
                 downloads_badge,
                 Selection::Phone,
                 cx,
@@ -164,22 +171,22 @@ impl Ferry {
                     .pb_1()
                     .items_center()
                     .justify_between()
-                    .child(crate::theme::mono_eyebrow("Playlists", cx))
+                    .child(crate::theme::mono_eyebrow(i18n::t("Playlists", "Playlists"), cx))
                     .child(
                         Button::new("new-playlist")
                             .ghost()
                             .xsmall()
                             .icon(Icon::new(IconName::Plus))
-                            .tooltip("Create a new playlist")
+                            .tooltip(i18n::t("Create a new playlist", "Neue Playlist erstellen"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let engine = this.engine.clone();
                                 crate::dialogs::prompt_text(
                                     window,
                                     cx,
-                                    "New playlist",
-                                    "Playlist name",
+                                    i18n::t("New playlist", "Neue Playlist"),
+                                    i18n::t("Playlist name", "Name der Playlist"),
                                     "",
-                                    "Create",
+                                    i18n::t("Create", "Erstellen"),
                                     move |name, _, _| {
                                         engine.create_playlist(name);
                                     },
@@ -195,7 +202,7 @@ impl Ferry {
                     .px_4()
                     .pt_3()
                     .pb_1()
-                    .child(crate::theme::mono_eyebrow("Subscriptions", cx)),
+                    .child(crate::theme::mono_eyebrow(i18n::t("Subscriptions", "Abos"), cx)),
             )
             .child(
                 v_flex()
@@ -213,7 +220,10 @@ impl Ferry {
                                 .py_2()
                                 .text_sm()
                                 .text_color(theme.muted_foreground)
-                                .child("Nothing yet. Add a podcast to get started."),
+                                .child(i18n::t(
+                                    "Nothing yet. Add a podcast to get started.",
+                                    "Noch nichts vorhanden. Füge einen Podcast hinzu, um zu beginnen.",
+                                )),
                         )
                     })
                     .children(feed_items),
@@ -410,7 +420,7 @@ impl Ferry {
                                         {
                                             // Wi-Fi is switched on but was never
                                             // set up, so waiting will not help.
-                                            "Plug in once to set up Wi-Fi".to_string()
+                                            i18n::t("Plug in once to set up Wi-Fi", "Einmal anstecken, um WLAN einzurichten").to_string()
                                         } else {
                                             format::device_line(&self.device)
                                         },
@@ -432,18 +442,27 @@ impl Ferry {
                                 .justify_between()
                                 .items_center()
                                 .child(div().text_xs().text_color(theme.muted_foreground).child(
-                                    format!(
-                                        "Sending {} of {}  ·  {}",
-                                        transfer.index.max(1),
-                                        transfer.count,
-                                        format_bytes(transfer.total_bytes)
-                                    ),
+                                    if i18n::is_de() {
+                                        format!(
+                                            "Sende {} von {}  ·  {}",
+                                            transfer.index.max(1),
+                                            transfer.count,
+                                            format_bytes(transfer.total_bytes)
+                                        )
+                                    } else {
+                                        format!(
+                                            "Sending {} of {}  ·  {}",
+                                            transfer.index.max(1),
+                                            transfer.count,
+                                            format_bytes(transfer.total_bytes)
+                                        )
+                                    },
                                 ))
                                 .child(
                                     Button::new("stop-transfer")
                                         .ghost()
                                         .xsmall()
-                                        .label("Stop")
+                                        .label(i18n::t("Stop", "Stopp"))
                                         .on_click(cx.listener(|this, _, _, _| {
                                             this.engine.cancel_transfer()
                                         })),
@@ -460,8 +479,15 @@ impl Ferry {
                         .small()
                         .w_full()
                         .icon(Icon::new(IconName::Send))
-                        .label(format!("Send {waiting} now"))
-                        .tooltip("Send everything that is waiting (Ctrl+Enter)")
+                        .label(if i18n::is_de() {
+                            format!("{waiting} jetzt senden")
+                        } else {
+                            format!("Send {waiting} now")
+                        })
+                        .tooltip(i18n::t(
+                            "Send everything that is waiting (Ctrl+Enter)",
+                            "Alles Wartende senden (Ctrl+Enter)",
+                        ))
                         .on_click(cx.listener(|this, _, _, _| this.engine.send_to_device(None))),
                 )
             })
@@ -470,10 +496,22 @@ impl Ferry {
                     div()
                         .text_xs()
                         .text_color(theme.muted_foreground)
-                        .child(format!(
-                            "{waiting} waiting. {} sent when the phone is connected.",
-                            if waiting == 1 { "It is" } else { "They are" }
-                        )),
+                        .child(if i18n::is_de() {
+                            if waiting == 1 {
+                                format!(
+                                    "1 wartet. Es wird gesendet, sobald das Telefon verbunden ist."
+                                )
+                            } else {
+                                format!(
+                                    "{waiting} warten. Sie werden gesendet, sobald das Telefon verbunden ist."
+                                )
+                            }
+                        } else {
+                            format!(
+                                "{waiting} waiting. {} sent when the phone is connected.",
+                                if waiting == 1 { "It is" } else { "They are" }
+                            )
+                        }),
                 )
             })
             .when(matches!(self.device, DeviceStatus::NoAdb), |card| {
@@ -481,8 +519,11 @@ impl Ferry {
                     Button::new("install-adb")
                         .small()
                         .w_full()
-                        .label("Set up phone link")
-                        .tooltip("Downloads Android's adb tool (about 7 MB)")
+                        .label(i18n::t("Set up phone link", "Telefonverbindung einrichten"))
+                        .tooltip(i18n::t(
+                            "Downloads Android's adb tool (about 7 MB)",
+                            "Lädt Androids adb-Werkzeug herunter (etwa 7 MB)",
+                        ))
                         .on_click(cx.listener(|this, _, _, _| this.engine.install_adb())),
                 )
             })

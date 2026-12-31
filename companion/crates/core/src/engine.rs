@@ -23,6 +23,7 @@ use crate::http::Http;
 use crate::media::looks_like_mp3;
 use crate::model::*;
 use crate::naming;
+use crate::navidrome::{self, Client as NavidromeClient, Config as NavidromeConfig, NavidromeLink};
 use crate::paths::Paths;
 use crate::playlist;
 use crate::proc::is_cancelled;
@@ -380,6 +381,20 @@ impl Engine {
                     std::thread::sleep(AUTO_REFRESH);
                 }
             });
+            // A server set up in an earlier version has no library
+            // subscription yet; create it on start. Existing subscriptions
+            // are refreshed by the loop above.
+            if NavidromeConfig::from_settings(&engine.inner.settings()).is_some()
+                && engine
+                    .inner
+                    .store
+                    .feed_id_by_url("navidrome:library")
+                    .ok()
+                    .flatten()
+                    .is_none()
+            {
+                engine.sync_navidrome();
+            }
         }
         Ok((engine, receiver))
     }
@@ -499,6 +514,7 @@ impl Engine {
         self.spawn(move |inner| {
             let query = query.trim();
             let ytdlp = inner.tools.ytdlp();
+            let navidrome_config = NavidromeConfig::from_settings(&inner.settings());
             let report = |what: &str, found: Result<Vec<SearchHit>>| {
                 let hits = found.unwrap_or_else(|err| {
                     log::warn!("searching {what} for {query:?}: {err:#}");
@@ -513,6 +529,14 @@ impl Engine {
             std::thread::scope(|scope| {
                 scope.spawn(|| report("podcasts", search::podcasts(&inner.http, query, 5)));
                 scope.spawn(|| report("songs", search::songs(&inner.http, query, 5)));
+                if let Some(config) = &navidrome_config {
+                    scope.spawn(|| {
+                        report(
+                            "Navidrome",
+                            navidrome::search(&inner.http, config.clone(), query, 6),
+                        )
+                    });
+                }
                 if let Some(ytdlp) = &ytdlp {
                     scope.spawn(|| report("channels", search::channels(ytdlp, query, 4)));
                     scope.spawn(|| report("playlists", search::playlists(ytdlp, query, 5)));
@@ -540,6 +564,13 @@ impl Engine {
 
     /// Fetch the audio behind a single link (not a feed).
     pub fn add_single(&self, url: String, direct: bool) {
+        // Navidrome songs are fetched over HTTP like direct media; their
+        // pseudo-link carries the server's song id and suffix.
+        let direct = direct
+            || matches!(
+                NavidromeLink::parse(&url),
+                Some(NavidromeLink::Song { .. })
+            );
         match self.inner.store.insert_single(&url, direct) {
             Ok(id) => {
                 // A song found by name is known in full already.
@@ -564,6 +595,25 @@ impl Engine {
         if self.inner.is_connected() {
             self.sync_device();
         }
+    }
+
+    /// Fetch the whole Navidrome library into its subscription and refresh it.
+    pub fn sync_navidrome(&self) {
+        self.spawn(|inner| match inner.sync_navidrome() {
+            Ok((feed_id, count)) => {
+                inner.emit(Event::FeedsChanged);
+                inner.emit(Event::EpisodesChanged);
+                inner.emit(Event::Subscribed(feed_id));
+                inner.notice(
+                    NoticeKind::Success,
+                    format!("Navidrome: {count} songs synced."),
+                );
+            }
+            Err(err) => inner.notice(
+                NoticeKind::Error,
+                format!("Navidrome sync failed: {}", message(&err)),
+            ),
+        });
     }
 
     /// Re-check what is on the phone right now, if it is connected.
@@ -918,6 +968,12 @@ impl Engine {
         if before.skip_shorts != settings.skip_shorts {
             self.spawn(|inner| inner.refresh_feeds(None, true));
         }
+        let server_changed = before.navidrome_url != settings.navidrome_url
+            || before.navidrome_user != settings.navidrome_user
+            || before.navidrome_password != settings.navidrome_password;
+        if server_changed && NavidromeConfig::from_settings(&settings).is_some() {
+            self.sync_navidrome();
+        }
         if !before.auto_send && settings.auto_send {
             inner.auto_send();
         }
@@ -1173,6 +1229,14 @@ impl Inner {
                     }
                 }
             }
+            Found::Navidrome(link) => match link {
+                NavidromeLink::Song { .. } => {
+                    media(link.link(), "Navidrome".to_string(), true)
+                }
+                NavidromeLink::Album(_) | NavidromeLink::Playlist(_) | NavidromeLink::Library => {
+                    Ok(Looked::Listing(Box::new(self.navidrome_listing(&link)?)))
+                }
+            },
             Found::Spotify(link) => match link.kind {
                 SpotifyKind::Track => media(link.url(), "Spotify".to_string(), false),
                 SpotifyKind::Album | SpotifyKind::Playlist => {
@@ -1442,6 +1506,51 @@ impl Inner {
         }))
     }
 
+    fn sync_navidrome(&self) -> Result<(FeedId, usize)> {
+        let link = NavidromeLink::Library;
+        let listing = self.navidrome_listing(&link)?;
+        let count = listing.episodes.len();
+        let feed_id = match self.store.feed_id_by_url(&listing.url)? {
+            Some(id) => {
+                self.store.update_feed_meta(id, &listing.meta)?;
+                self.store.upsert_episodes(id, &listing.episodes, true)?;
+                self.store.set_feed_refreshed(id, None, None)?;
+                id
+            }
+            None => {
+                let id = self.store.insert_feed(&listing.url, &listing.meta)?;
+                self.store.upsert_episodes(id, &listing.episodes, false)?;
+                self.store.set_feed_refreshed(id, None, None)?;
+                id
+            }
+        };
+        Ok((feed_id, count))
+    }
+
+    fn navidrome_listing(&self, link: &NavidromeLink) -> Result<Listing> {
+        let config = NavidromeConfig::from_settings(&self.settings())
+            .context("Set up your Navidrome server in Settings first.")?;
+        let collection = NavidromeClient::new(&self.http, config).collection(link)?;
+        if collection.episodes.is_empty() {
+            bail!("That Navidrome album or playlist is empty.");
+        }
+        Ok(Listing {
+            url: link.link(),
+            meta: FeedMeta {
+                title: Some(collection.title),
+                description: Some(collection.description),
+                site_url: None,
+                image_url: None,
+                kind: Some(FeedKind::Navidrome),
+            },
+            episodes: collection.episodes,
+            validators: None,
+            drop_guids: Vec::new(),
+            note: None,
+            approximate_dates: false,
+        })
+    }
+
     fn spotify_listing(&self, link: &SpotifyLink) -> Result<Listing> {
         let collection = spotify::fetch_collection(&self.http, link)?;
         let what = if collection.is_album {
@@ -1497,6 +1606,11 @@ impl Inner {
                 let link = SpotifyLink::parse(&feed.url)
                     .context("this subscription's Spotify address is not valid")?;
                 self.spotify_listing(&link).map(Some)
+            }
+            FeedKind::Navidrome => {
+                let link = NavidromeLink::parse(&feed.url)
+                    .context("this subscription's Navidrome address is not valid")?;
+                self.navidrome_listing(&link).map(Some)
             }
             FeedKind::Playlist => Ok(Some(
                 self.playlist_listing(&feed.url)?
@@ -1898,7 +2012,37 @@ impl Inner {
 
         let mut from_ytdlp = None;
         let mut page_fallback = None;
-        if let Some(media_url) = &episode.media_url {
+        // A track known by name (song search, Spotify, Navidrome single) may
+        // fill in its title and artist after the audio arrives.
+        let mut known = None;
+        let media_url = match &episode.media_url {
+            Some(url) => match NavidromeLink::parse(url) {
+                Some(NavidromeLink::Song { id: song_id, suffix }) => {
+                    let config = NavidromeConfig::from_settings(&settings)
+                        .context("Set up your Navidrome server in Settings first.")?;
+                    let client = NavidromeClient::new(&self.http, config);
+                    if episode.feed_id.is_none()
+                        && let Ok(Some(song)) = client.song(&song_id)
+                    {
+                        let _ = self.store.set_details(
+                            id,
+                            Some(&song.title),
+                            Some(&song.artist),
+                            song.duration_secs,
+                            None,
+                        );
+                        let _ = self.store.set_artist(id, &song.artist);
+                        known = Some((song.title.clone(), song.artist.clone()));
+                        self.emit(Event::EpisodeChanged(id));
+                    }
+                    Some(client.stream_url(&song_id, suffix.as_deref())?)
+                }
+                Some(_) => bail!("That Navidrome item has no audio to download."),
+                None => Some(url.clone()),
+            },
+            None => None,
+        };
+        if let Some(media_url) = &media_url {
             let part = incoming.join(format!("{id}.part"));
             download::download(&self.http, media_url, &part, cancel, |done, total| {
                 report(Phase::Downloading, done, total)
@@ -1943,7 +2087,6 @@ impl Inner {
                 .flatten()
         });
         // A track from Spotify is known by name; its audio has to be found.
-        let mut known = None;
         if let Some(page_url) = page_url {
             let mut converting = false;
             let mut on_progress = |update| match update {
@@ -2132,9 +2275,26 @@ impl Inner {
                     .or_else(|| episode.artist.clone())
                     .or(info.artist.clone())
                     .unwrap_or_default();
-                let album = info.album.clone().or_else(|| {
-                    (from_spotify && feed.url.contains("/album/")).then(|| feed.title.clone())
-                });
+                let album = info
+                    .album
+                    .clone()
+                    .or_else(|| {
+                        (from_spotify && feed.url.contains("/album/")).then(|| feed.title.clone())
+                    })
+                    .or_else(|| {
+                        (feed.kind == FeedKind::Navidrome)
+                            .then(|| {
+                                existing
+                                    .album
+                                    .clone()
+                                    .filter(|album| !album.trim().is_empty())
+                                    .or_else(|| {
+                                        (!episode.description.trim().is_empty())
+                                            .then(|| episode.description.clone())
+                                    })
+                            })
+                            .flatten()
+                    });
                 self.store
                     .set_details(id, Some(&title), None, duration, None)?;
                 if !artist.is_empty() {
@@ -2156,10 +2316,27 @@ impl Inner {
                         cover_png: None,
                     },
                 );
-                (
-                    naming::sanitize(&feed.title, 80),
-                    naming::single_file_name(&artist, &title, "mp3"),
-                )
+                let folder = if feed.kind == FeedKind::Navidrome {
+                    // Offline-friendly layout shared with the Android apps:
+                    // Music/<Artist>/<Album>/<Artist> - <Title>.mp3
+                    let artist_dir = naming::sanitize(
+                        if artist.trim().is_empty() {
+                            "Unknown Artist"
+                        } else {
+                            artist.as_str()
+                        },
+                        80,
+                    );
+                    let album_name = album
+                        .clone()
+                        .filter(|name| !name.trim().is_empty())
+                        .unwrap_or_else(|| "Unknown Album".to_string());
+                    let album_dir = naming::sanitize(&album_name, 80);
+                    format!("{artist_dir}/{album_dir}")
+                } else {
+                    naming::sanitize(&feed.title, 80)
+                };
+                (folder, naming::single_file_name(&artist, &title, "mp3"))
             }
             // An episode of a show: the show is artist and album.
             Some(feed) => {
@@ -2633,7 +2810,27 @@ impl Inner {
     /// here, mirrored under the device folder.
     fn remote_for(settings: &Settings, episode: &Episode, local: &Path) -> Option<String> {
         let file_name = local.file_name()?.to_str()?;
-        let folder = if settings.device_subfolders {
+        let navidrome_folder = (episode.feed_kind == Some(FeedKind::Navidrome))
+            .then(|| {
+                let album = local
+                    .parent()
+                    .and_then(Path::file_name)
+                    .and_then(|f| f.to_str())
+                    .unwrap_or("");
+                let artist = local
+                    .parent()
+                    .and_then(Path::parent)
+                    .and_then(Path::file_name)
+                    .and_then(|f| f.to_str())
+                    .unwrap_or("");
+                if artist.is_empty() {
+                    album.to_string()
+                } else {
+                    format!("{artist}/{album}")
+                }
+            })
+            .filter(|folder| !folder.is_empty());
+        let simple_folder = if settings.device_subfolders {
             local
                 .parent()
                 .and_then(Path::file_name)
@@ -2641,6 +2838,7 @@ impl Inner {
         } else {
             None
         };
+        let folder = navidrome_folder.as_deref().or(simple_folder);
         Some(device::remote_path(
             Self::device_dir_for(settings, episode),
             folder,
@@ -2658,7 +2856,7 @@ impl Inner {
         let page = episode.page_url.as_deref().unwrap_or_default();
         let talk = match episode.feed_kind {
             Some(FeedKind::Podcast | FeedKind::YouTube | FeedKind::Other) => true,
-            Some(FeedKind::Spotify | FeedKind::Playlist) => false,
+            Some(FeedKind::Spotify | FeedKind::Playlist | FeedKind::Navidrome) => false,
             None => {
                 SongLink::parse(page).is_none()
                     && SpotifyLink::parse(page).is_none()
@@ -3615,6 +3813,13 @@ mod tests {
         assert_eq!(
             at(&settings, &episode),
             "/storage/emulated/0/Music/E297.mp3"
+        );
+        // Navidrome downloads keep Artist/Album even when per-show folders are off.
+        episode.feed_kind = Some(FeedKind::Navidrome);
+        let nav_local = Path::new("/lib/The Lanterns/Lamplight/The Lanterns - Lamplight.mp3");
+        assert_eq!(
+            Inner::remote_for(&settings, &episode, nav_local).unwrap(),
+            "/storage/emulated/0/Music/The Lanterns/Lamplight/The Lanterns - Lamplight.mp3"
         );
     }
 

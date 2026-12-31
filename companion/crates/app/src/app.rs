@@ -9,12 +9,14 @@ use ferry_core::{
     DeviceStatus, Engine, Episode, EpisodeId, EpisodeState, Event, Feed, FeedId, NoticeKind, Phase,
     Playlist, PlaylistId, Settings, ToolsActivity, ToolsStatus, TransferState,
 };
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::notification::{Notification, NotificationType};
 use gpui_kit::component::{ActiveTheme as _, VirtualListScrollHandle, WindowExt as _};
 use gpui_kit::*;
 
 use crate::add::{AddDialog, DownloadQueued};
 use crate::dialogs::confirm;
+use crate::i18n;
 use crate::theme;
 
 actions!(
@@ -29,15 +31,42 @@ actions!(
     ]
 );
 
+// Static KeyBinding::new parses without an OS, so `secondary-` panics; spell
+// out the platform's primary modifier instead.
+#[cfg(target_os = "macos")]
+const KEY_ADD: &str = "cmd-n";
+#[cfg(not(target_os = "macos"))]
+const KEY_ADD: &str = "ctrl-n";
+#[cfg(target_os = "macos")]
+const KEY_REFRESH: &str = "cmd-r";
+#[cfg(not(target_os = "macos"))]
+const KEY_REFRESH: &str = "ctrl-r";
+#[cfg(target_os = "macos")]
+const KEY_LATEST: &str = "cmd-1";
+#[cfg(not(target_os = "macos"))]
+const KEY_LATEST: &str = "ctrl-1";
+#[cfg(target_os = "macos")]
+const KEY_PHONE: &str = "cmd-2";
+#[cfg(not(target_os = "macos"))]
+const KEY_PHONE: &str = "ctrl-2";
+#[cfg(target_os = "macos")]
+const KEY_SETTINGS: &str = "cmd-,";
+#[cfg(not(target_os = "macos"))]
+const KEY_SETTINGS: &str = "ctrl-,";
+#[cfg(target_os = "macos")]
+const KEY_SEND: &str = "cmd-enter";
+#[cfg(not(target_os = "macos"))]
+const KEY_SEND: &str = "ctrl-enter";
+
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("secondary-n", AddLink, Some("Ferry")),
-        KeyBinding::new("secondary-r", RefreshAll, Some("Ferry")),
+        KeyBinding::new(KEY_ADD, AddLink, Some("Ferry")),
+        KeyBinding::new(KEY_REFRESH, RefreshAll, Some("Ferry")),
         KeyBinding::new("f5", RefreshAll, Some("Ferry")),
-        KeyBinding::new("secondary-1", ShowLatest, Some("Ferry")),
-        KeyBinding::new("secondary-2", ShowPhone, Some("Ferry")),
-        KeyBinding::new("secondary-,", ShowSettings, Some("Ferry")),
-        KeyBinding::new("secondary-enter", SendToPhone, Some("Ferry")),
+        KeyBinding::new(KEY_LATEST, ShowLatest, Some("Ferry")),
+        KeyBinding::new(KEY_PHONE, ShowPhone, Some("Ferry")),
+        KeyBinding::new(KEY_SETTINGS, ShowSettings, Some("Ferry")),
+        KeyBinding::new(KEY_SEND, SendToPhone, Some("Ferry")),
     ]);
 }
 
@@ -71,9 +100,9 @@ impl MediaKindFilter {
 
     pub fn label(self) -> &'static str {
         match self {
-            MediaKindFilter::All => "All",
+            MediaKindFilter::All => i18n::t("All", "Alle"),
             MediaKindFilter::Podcasts => "Podcasts",
-            MediaKindFilter::Music => "Music",
+            MediaKindFilter::Music => i18n::t("Music", "Musik"),
         }
     }
 }
@@ -84,6 +113,7 @@ pub enum PlaybackFilter {
     Listened,
     InProgress,
     Unlistened,
+    Failed,
 }
 
 impl PlaybackFilter {
@@ -95,6 +125,7 @@ impl PlaybackFilter {
             PlaybackFilter::Unlistened => {
                 episode.on_device() && !episode.listened && !episode.in_progress()
             }
+            PlaybackFilter::Failed => episode.state == EpisodeState::Failed,
         }
     }
 }
@@ -125,6 +156,12 @@ pub struct Ferry {
     pub(crate) settings: Settings,
     /// Downloaded episodes that are not on the phone yet.
     pub(crate) waiting_for_phone: usize,
+    /// Navidrome browser state: search text, chosen letter, artist and album.
+    pub(crate) navidrome_search: Entity<InputState>,
+    pub(crate) navidrome_query: String,
+    pub(crate) navidrome_letter: Option<char>,
+    pub(crate) navidrome_artist: Option<String>,
+    pub(crate) navidrome_album: Option<String>,
     add: Entity<AddDialog>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -139,11 +176,29 @@ impl Ferry {
         cx: &mut Context<Self>,
     ) -> Self {
         let add = cx.new(|cx| AddDialog::new(engine.clone(), window, cx));
+        let navidrome_search = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(i18n::t(
+                "Search artists, albums or tracks",
+                "Künstler, Alben oder Titel suchen",
+            ))
+        });
+        let nav_search_sub = cx.subscribe_in(
+            &navidrome_search,
+            window,
+            |this: &mut Self, _, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.navidrome_query =
+                        this.navidrome_search.read(cx).value().trim().to_string();
+                    cx.notify();
+                }
+            },
+        );
         let subscriptions = vec![
             // A one-off download was queued: show where it went.
             cx.subscribe(&add, |this: &mut Self, _, _: &DownloadQueued, cx| {
                 this.select(Selection::Phone, cx);
             }),
+            nav_search_sub,
             cx.observe_window_appearance(window, |this, window, cx| {
                 theme::apply(cx, this.settings.theme, Some(window));
             }),
@@ -181,6 +236,11 @@ impl Ferry {
             list_scroll: VirtualListScrollHandle::new(),
             progress: HashMap::new(),
             refreshing: 0,
+            navidrome_search,
+            navidrome_query: String::new(),
+            navidrome_letter: None,
+            navidrome_artist: None,
+            navidrome_album: None,
             add,
             focus,
             _subscriptions: subscriptions,
@@ -274,6 +334,7 @@ impl Ferry {
                     NoticeKind::Success => NotificationType::Success,
                     NoticeKind::Error => NotificationType::Error,
                 };
+                let message = i18n::notice(message);
                 window.push_notification(Notification::new().message(message).with_type(kind), cx);
             }
         }
@@ -361,6 +422,9 @@ impl Ferry {
             self.engine.mark_seen(id);
         }
         self.selection = selection;
+        self.navidrome_letter = None;
+        self.navidrome_artist = None;
+        self.navidrome_album = None;
         self.list_scroll = VirtualListScrollHandle::new();
         self.reload_episodes();
         cx.notify();
@@ -459,15 +523,25 @@ impl Ferry {
     }
 
     pub(crate) fn choose_library_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.pick_folder("Use this folder", window, cx, |this, folder, window, cx| {
-            this.update_settings(window, cx, |settings| settings.library_dir = folder);
-        });
+        self.pick_folder(
+            i18n::t("Use this folder", "Diesen Ordner verwenden"),
+            window,
+            cx,
+            |this, folder, window, cx| {
+                this.update_settings(window, cx, |settings| settings.library_dir = folder);
+            },
+        );
     }
 
     pub(crate) fn copy_to_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.pick_folder("Copy here", window, cx, |this, folder, _, _| {
-            this.engine.export_to_folder(None, folder);
-        });
+        self.pick_folder(
+            i18n::t("Copy here", "Hierher kopieren"),
+            window,
+            cx,
+            |this, folder, _, _| {
+                this.engine.export_to_folder(None, folder);
+            },
+        );
     }
 
     /// Open the folder where audio is kept on this computer: the library
@@ -488,18 +562,24 @@ impl Ferry {
             return;
         };
         let note = if feed.downloaded_count > 0 {
-            "Episodes that are already on the Kompakt stay there, and stay listed."
+            i18n::t(
+                "Episodes that are already on the Kompakt stay there, and stay listed.",
+                "Folgen, die bereits auf dem Kompakt sind, bleiben dort und bleiben aufgeführt.",
+            )
         } else {
-            "You can subscribe again at any time."
+            i18n::t(
+                "You can subscribe again at any time.",
+                "Du kannst jederzeit wieder abonnieren.",
+            )
         };
         let engine = self.engine.clone();
         confirm(
             window,
             cx,
-            "Unsubscribe?",
+            i18n::t("Unsubscribe?", "Abo beenden?"),
             feed.title.clone(),
             note,
-            "Unsubscribe",
+            i18n::t("Unsubscribe", "Abo beenden"),
             move |_, _| engine.remove_feed(id),
         );
     }

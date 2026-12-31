@@ -12,6 +12,7 @@ use gpui_kit::*;
 use crate::app::{Ferry, ROW_HEIGHT, Selection};
 use crate::dialogs::confirm;
 use crate::format;
+use crate::i18n;
 
 /// Drag payload and floating preview when reordering items in a playlist.
 #[derive(Clone)]
@@ -137,6 +138,15 @@ impl Ferry {
         let Some(episode) = self.episodes.get(index) else {
             return div().h(px(ROW_HEIGHT)).into_any_element();
         };
+        self.render_episode_row(index, episode, cx)
+    }
+
+    pub(crate) fn render_episode_row(
+        &self,
+        index: usize,
+        episode: &Episode,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let with_show = !matches!(self.selection, Selection::Feed(_));
         // Something that is on the phone and nowhere else is "done".
@@ -297,8 +307,11 @@ impl Ferry {
                             .justify_center()
                             .cursor_grab()
                             .tooltip(|window, cx| {
-                                gpui_kit::component::tooltip::Tooltip::new("Drag to reorder")
-                                    .build(window, cx)
+                                gpui_kit::component::tooltip::Tooltip::new(i18n::t(
+                                    "Drag to reorder",
+                                    "Zum Umsortieren ziehen",
+                                ))
+                                .build(window, cx)
                             })
                             .child(drag_grip(grip_color)),
                     )
@@ -323,7 +336,10 @@ impl Ferry {
                 .ghost()
                 .small()
                 .icon(Icon::new(IconName::X))
-                .tooltip("Remove from playlist (keeps audio on phone)")
+                .tooltip(i18n::t(
+                    "Remove from playlist (keeps audio on phone)",
+                    "Aus Playlist entfernen (Audio bleibt auf dem Telefon)",
+                ))
                 .on_click(cx.listener(move |this, _, _, _| {
                     this.engine.remove_from_playlist(pid, ep_id);
                 }))
@@ -334,7 +350,7 @@ impl Ferry {
                 .ghost()
                 .small()
                 .icon(Icon::new(IconName::Plus))
-                .tooltip("Add to playlist")
+                .tooltip(i18n::t("Add to playlist", "Zur Playlist hinzufügen"))
                 .on_click(move |_, window, cx| {
                     crate::dialogs::pick_playlists(
                         window,
@@ -374,7 +390,7 @@ impl Ferry {
             .ghost()
             .small()
             .icon(Icon::new(IconName::X))
-            .tooltip("Cancel")
+            .tooltip(i18n::t("Cancel", "Abbrechen"))
             .on_click(cx.listener(move |this, _, _, _| this.engine.cancel(id)))
             .into_any_element();
 
@@ -384,7 +400,11 @@ impl Ferry {
         if episode.state.is_busy() {
             if episode.state == EpisodeState::Queued {
                 return (
-                    Some(status_row().child(label("Waiting")).into_any_element()),
+                    Some(
+                        status_row()
+                            .child(label(i18n::t("Waiting", "Wartet")))
+                            .into_any_element(),
+                    ),
                     Some(cancel),
                 );
             }
@@ -396,7 +416,7 @@ impl Ferry {
                     Some(
                         status_row()
                             .child(Spinner::new().small())
-                            .child(label("Converting"))
+                            .child(label(i18n::t("Converting", "Wird umgewandelt")))
                             .into_any_element(),
                     ),
                     Some(cancel),
@@ -429,10 +449,9 @@ impl Ferry {
         }
 
         if episode.state == EpisodeState::Failed {
-            let reason = episode
-                .error
-                .clone()
-                .unwrap_or_else(|| "The download failed.".into());
+            let reason = episode.error.clone().unwrap_or_else(|| {
+                i18n::t("The download failed.", "Der Download ist fehlgeschlagen.").into()
+            });
             let status = status_row()
                 .child(
                     h_flex()
@@ -442,7 +461,7 @@ impl Ferry {
                         .text_xs()
                         .text_color(theme.danger)
                         .child(Icon::new(IconName::CircleAlert).size_3p5())
-                        .child("Failed")
+                        .child(i18n::t("Failed", "Fehlgeschlagen"))
                         .tooltip(move |window, cx| {
                             gpui_kit::component::tooltip::Tooltip::new(reason.clone())
                                 .build(window, cx)
@@ -451,7 +470,7 @@ impl Ferry {
                 .child(
                     Button::new(("retry", key))
                         .small()
-                        .label("Try again")
+                        .label(i18n::t("Try again", "Erneut versuchen"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.engine.download(id);
                             cx.notify();
@@ -462,7 +481,10 @@ impl Ferry {
                 .ghost()
                 .small()
                 .icon(Icon::new(IconName::Trash))
-                .tooltip("Delete failed download")
+                .tooltip(i18n::t(
+                    "Delete failed download",
+                    "Fehlgeschlagenen Download löschen",
+                ))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.engine.delete_local(id);
                     cx.notify();
@@ -482,13 +504,16 @@ impl Ferry {
                             .text_xs()
                             .text_color(muted)
                             .child(Icon::new(IconName::Clock).size_3p5())
-                            .child("Will be removed"),
+                            .child(i18n::t("Will be removed", "Wird entfernt")),
                     )
                     .child(
                         Button::new(("keep", key))
                             .small()
-                            .label("Keep")
-                            .tooltip("Leave it on the phone after all")
+                            .label(i18n::t("Keep", "Behalten"))
+                            .tooltip(i18n::t(
+                                "Leave it on the phone after all",
+                                "Doch auf dem Telefon lassen",
+                            ))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.engine.keep_on_device(id);
                                 cx.notify();
@@ -500,9 +525,15 @@ impl Ferry {
             let title = episode.title.clone();
             let engine = self.engine.clone();
             let note = if connected {
-                "It is deleted from the phone now."
+                i18n::t(
+                    "It is deleted from the phone now.",
+                    "Es wird jetzt vom Telefon gelöscht.",
+                )
             } else {
-                "The phone isn't connected, so it is deleted the next time it is."
+                i18n::t(
+                    "The phone isn't connected, so it is deleted the next time it is.",
+                    "Das Telefon ist nicht verbunden, es wird beim nächsten Mal gelöscht.",
+                )
             };
             let playback_badge: Option<AnyElement> = if episode.listened {
                 Some(
@@ -515,7 +546,7 @@ impl Ferry {
                         .border_color(theme.border)
                         .text_xs()
                         .text_color(muted)
-                        .child("Listened")
+                        .child(i18n::t("Listened", "Gehört"))
                         .into_any_element(),
                 )
             } else if episode.in_progress() {
@@ -527,7 +558,7 @@ impl Ferry {
                         .bg(theme.link.opacity(0.12))
                         .text_xs()
                         .text_color(theme.link)
-                        .child("In progress")
+                        .child(i18n::t("In progress", "Angefangen"))
                         .into_any_element(),
                 )
             } else {
@@ -542,23 +573,31 @@ impl Ferry {
                         .text_xs()
                         .text_color(theme.link)
                         .child(Icon::new(IconName::Check).size_3p5())
-                        .child(format!("On {phone}")),
+                        .child(if i18n::is_de() {
+                            format!("Auf {phone}")
+                        } else {
+                            format!("On {phone}")
+                        }),
                 )
                 .into_any_element();
             let action = Button::new(("remove", key))
                 .ghost()
                 .small()
                 .icon(Icon::new(IconName::Trash))
-                .tooltip(format!("Remove from the {phone}"))
+                .tooltip(if i18n::is_de() {
+                    format!("Von {phone} entfernen")
+                } else {
+                    format!("Remove from the {phone}")
+                })
                 .on_click(cx.listener(move |_, _, window, cx| {
                     let engine = engine.clone();
                     confirm(
                         window,
                         cx,
-                        "Remove from the phone?",
+                        i18n::t("Remove from the phone?", "Vom Telefon entfernen?"),
                         title.clone(),
                         note,
-                        "Remove",
+                        i18n::t("Remove", "Entfernen"),
                         move |_, _| engine.remove_from_device(id),
                     );
                 }))
@@ -572,7 +611,7 @@ impl Ferry {
                 .ghost()
                 .small()
                 .icon(Icon::new(IconName::X))
-                .tooltip("Don't send this one")
+                .tooltip(i18n::t("Don't send this one", "Dieses nicht senden"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.engine.delete_local(id);
                     cx.notify();
@@ -583,7 +622,7 @@ impl Ferry {
                     Some(
                         status_row()
                             .child(Spinner::new().small())
-                            .child(label("Sending"))
+                            .child(label(i18n::t("Sending", "Wird gesendet")))
                             .into_any_element(),
                     ),
                     None,
@@ -594,7 +633,7 @@ impl Ferry {
                     Button::new(("send", key))
                         .small()
                         .icon(Icon::new(IconName::Send))
-                        .label("Send")
+                        .label(i18n::t("Send", "Senden"))
                         .on_click(cx.listener(move |this, _, _, _| {
                             this.engine.send_to_device(Some(vec![id]))
                         }))
@@ -608,7 +647,9 @@ impl Ferry {
                 .text_color(muted)
                 .child(Icon::new(IconName::Clock).size_3p5())
                 .child(if connected {
-                    "Next to send".to_string()
+                    i18n::t("Next to send", "Als Nächstes zu senden").to_string()
+                } else if i18n::is_de() {
+                    format!("Wartet auf {phone}")
                 } else {
                     format!("Waiting for {phone}")
                 })
@@ -621,7 +662,11 @@ impl Ferry {
             .ghost()
             .small()
             .icon(Icon::new(IconName::ArrowDownToLine))
-            .tooltip(format!("Put on the {phone}"))
+            .tooltip(if i18n::is_de() {
+                format!("Auf {phone} übertragen")
+            } else {
+                format!("Put on the {phone}")
+            })
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.engine.download(id);
                 cx.notify();

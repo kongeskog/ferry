@@ -81,13 +81,14 @@ impl Tools {
         self.dir.join(format!("{name}{EXE}"))
     }
 
-    /// Our own copy if we have one, otherwise whatever is on `PATH`.
+    /// Our own copy if we have one, otherwise whatever is on `PATH`,
+    /// then the usual package-manager locations (Homebrew, MacPorts, …).
     fn find(&self, name: &str) -> Option<PathBuf> {
         let local = self.local(name);
         if local.is_file() {
             return Some(local);
         }
-        find_on_path(name)
+        find_on_path(name).or_else(|| find_in_known_dirs(name))
     }
 
     pub fn ytdlp(&self) -> Option<PathBuf> {
@@ -103,7 +104,7 @@ impl Tools {
             return Some(JsRuntime::Deno(deno));
         }
         // yt-dlp needs Node 22 or newer.
-        let node = find_on_path("node")?;
+        let node = find_on_path("node").or_else(|| find_in_known_dirs("node"))?;
         let version = proc::capture(proc::command(&node).arg("--version"))
             .ok()?
             .stdout;
@@ -182,9 +183,7 @@ impl Tools {
         report: Report<'_>,
     ) -> Result<PathBuf> {
         let Some(url) = FFMPEG_ZIP_URL else {
-            bail!(
-                "ffmpeg is not installed. Install it with your package manager (for example: sudo apt install ffmpeg)."
-            );
+            bail!("{}", ffmpeg_missing_message());
         };
         let zip = self.dir.join("ffmpeg.zip");
         self.fetch(http, url, &zip, "ffmpeg", cancel, report)?;
@@ -327,9 +326,77 @@ fn known_adb_locations() -> Vec<PathBuf> {
 
 #[cfg(not(windows))]
 fn known_adb_locations() -> Vec<PathBuf> {
-    dirs::home_dir()
-        .map(|home| vec![home.join("Android/Sdk/platform-tools/adb")])
-        .unwrap_or_default()
+    let mut locations: Vec<PathBuf> = known_bin_dirs()
+        .into_iter()
+        .map(|dir| dir.join("adb"))
+        .collect();
+    if let Some(home) = dirs::home_dir() {
+        locations.push(home.join("Android/Sdk/platform-tools/adb"));
+        locations.push(home.join("Library/Android/sdk/platform-tools/adb"));
+    }
+    if let Some(sdk) = std::env::var_os("ANDROID_HOME").or_else(|| std::env::var_os("ANDROID_SDK_ROOT")) {
+        locations.push(PathBuf::from(sdk).join("platform-tools/adb"));
+    }
+    locations
+}
+
+/// Where package managers install command-line tools on this system.
+fn known_bin_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    #[cfg(target_os = "macos")]
+    {
+        for path in [
+            "/opt/homebrew/bin",
+            "/opt/homebrew/sbin",
+            "/usr/local/bin",
+            "/usr/local/sbin",
+            "/opt/local/bin",
+            "/opt/local/sbin",
+        ] {
+            dirs.push(PathBuf::from(path));
+        }
+        if let Some(home) = dirs::home_dir() {
+            dirs.push(home.join(".local/bin"));
+            dirs.push(home.join(".cargo/bin"));
+            dirs.push(home.join("bin"));
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        dirs.push(PathBuf::from("/usr/local/bin"));
+        if let Some(home) = dirs::home_dir() {
+            dirs.push(home.join(".local/bin"));
+            dirs.push(home.join(".cargo/bin"));
+            dirs.push(home.join("bin"));
+        }
+    }
+    dirs
+}
+
+fn find_in_known_dirs(name: &str) -> Option<PathBuf> {
+    find_in_dirs(name, known_bin_dirs())
+}
+
+fn find_in_dirs(name: &str, dirs: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    let file = format!("{name}{EXE}");
+    dirs.into_iter()
+        .map(|dir| dir.join(&file))
+        .find(|path| path.is_file())
+}
+
+#[cfg(target_os = "macos")]
+fn ffmpeg_missing_message() -> &'static str {
+    "ffmpeg is not installed. Install it with Homebrew (brew install ffmpeg) or MacPorts (sudo port install ffmpeg), or put ffmpeg on your PATH."
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn ffmpeg_missing_message() -> &'static str {
+    "ffmpeg is not installed. Install it with your package manager (for example: sudo apt install ffmpeg)."
+}
+
+#[cfg(windows)]
+fn ffmpeg_missing_message() -> &'static str {
+    "ffmpeg is not installed. Install it from https://ffmpeg.org/download.html or let Ferry install its media tools."
 }
 
 fn make_executable(_path: &Path) -> Result<()> {
@@ -403,4 +470,31 @@ mod tests {
         assert!(missing.unwrap_err().to_string().contains("ffprobe"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[test]
+    fn finds_tools_in_package_manager_dirs() {
+        let dir = std::env::temp_dir().join(format!("ferry-bin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let tool = dir.join(format!("ffmpeg{EXE}"));
+        std::fs::write(&tool, b"#!/bin/sh\n").unwrap();
+        assert_eq!(
+            find_in_dirs("ffmpeg", [dir.clone()]),
+            Some(tool.clone())
+        );
+        assert_eq!(find_in_dirs("missing-tool", [dir.clone()]), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_known_dirs_cover_homebrew_and_macports() {
+        let dirs = known_bin_dirs();
+        for wanted in ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"] {
+            assert!(
+                dirs.iter().any(|dir| dir == Path::new(wanted)),
+                "missing {wanted} in {dirs:?}"
+            );
+        }
+    }
+
 }

@@ -9,6 +9,7 @@ pub mod http;
 pub mod media;
 pub mod model;
 pub mod naming;
+pub mod navidrome;
 pub mod paths;
 pub mod playlist;
 pub mod proc;
